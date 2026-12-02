@@ -32,7 +32,7 @@ async function firestoreToken(env, request) {
   const authBase = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
   const response = await request(authBase + '?key=' + encodeURIComponent(env.FIREBASE_API_KEY), {
     method: 'POST', body: JSON.stringify({...JSON.parse(env.FIREBASE_SCHEDULER), returnSecureToken: true}),
-    headers: {'Content-Type': 'application/json'}, signal: requestTimeout(), redirect: 'error'
+    headers: {'Content-Type': 'application/json'}, signal: requestTimeout(), redirect: 'manual'
   });
   if (!response.ok) throw new Error('Firebase scheduler authentication failed (' + response.status + ')');
   const result = await response.json();
@@ -45,7 +45,7 @@ function firestore(env, token, request) {
   async function send(path, options = {}, allowed = []) {
     const response = await request(root + path, {
       ...options, headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      signal: requestTimeout(), redirect: 'error'
+      signal: requestTimeout(), redirect: 'manual'
     });
     if (allowed.includes(response.status)) return null;
     if (!response.ok) throw new Error('Firestore reminder request failed (' + response.status + ')');
@@ -90,7 +90,7 @@ async function dispatch(db, job, vapidDetails, now, request) {
         const headers = new Headers(details.headers);
         headers.delete('Content-Length');
         const response = await request(details.endpoint, {
-          method: 'POST', headers, body: details.body, signal: requestTimeout(), redirect: 'error'
+          method: 'POST', headers, body: details.body, signal: requestTimeout(), redirect: 'manual'
         });
         await response.body?.cancel();
         if (response.status === 404 || response.status === 410) {
