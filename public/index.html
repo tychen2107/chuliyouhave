@@ -1,6 +1,12 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#6e4733"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./theme.css"><title>厝裡有</title>
 <style>
 :root{color:#422e23;background:#f7eee1;font:17px system-ui,sans-serif}body{margin:0}main{max-width:700px;padding:24px;margin:auto}header{display:flex;align-items:center;gap:18px;margin-bottom:26px}header img{width:85px;border-radius:20px}h1{margin:0;font:700 2.4rem "LXGW WenKai TC",serif;letter-spacing:.08em}p{margin:.65em 0}button,input,select{font:inherit;color:inherit;border:1px solid #c4ab94;border-radius:10px;padding:.65em;background:#fffaf1}button{cursor:pointer}button.primary{background:#485b38;color:white;border-color:#485b38}input:not([type=file]):not([type=checkbox]){width:100%;box-sizing:border-box}label{display:grid;gap:5px;margin:12px 0}section,article{background:#fffaf1;border:1px solid #e1ccb5;border-radius:16px;padding:16px;margin:12px 0}article img{max-width:100%;max-height:140px;border-radius:10px}.actions{display:flex;flex-wrap:wrap;gap:8px}dialog{width:min(450px,85vw);border:1px solid #c4ab94;border-radius:16px;color:inherit;background:#fffaf1}dialog::backdrop{background:#38281e88}video{width:100%}small{font-size:.85rem}details{margin:12px 0}
+.photo-entry{margin:0 0 16px;padding:14px;border:1px solid #ddc8ae;border-radius:14px;background:#f6eddf}
+.photo-entry label{margin:0 0 10px}
+.photo-entry input[type=file]{max-width:100%;box-sizing:border-box}
+.photo-entry .actions{gap:8px}
+#scanResult{margin:0 0 12px}
+#scanResult:empty,#recognitionStatus:empty{display:none}
 </style>
 <main><header><img src="./icon-192.png" alt="裝著日用品的茄芷袋"><div><h1>厝裡有</h1><p>家裡還有多少，打開就知道。</p></div></header>
 <section id="account">
@@ -20,16 +26,19 @@
 <details><summary>資料備份</summary><p>備份包含分類、商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
 </main>
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
-<label>品名<input name="title" required maxlength="120"></label><label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label><div class="actions"><button type="button" id="publicLookup">查台灣通路</button></div>
-<p id="lookupStatus" role="status"></p>
+<p id="scanResult" role="status"></p>
+<div class="photo-entry">
+<label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
+<div class="actions"><button type="button" id="takePhoto">直接拍照</button><button type="button" id="readPhoto">辨識照片</button></div>
+<p id="recognitionStatus" role="status"></p>
+<input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
+</div>
+<label>品名<input name="title" required maxlength="120"></label>
+<label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label>
 <label>分類<select name="category"><option value="">未分類</option></select></label>
 <label id="customCategoryField" hidden>自訂分類名稱<input name="customCategory" maxlength="24" disabled></label>
 <label>規格<input name="spec" maxlength="500"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div>
-<label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
-<div class="actions"><button type="button" id="takePhoto">直接拍照</button><button type="button" id="readPhoto">試用照片辨識</button></div>
-<p id="recognitionStatus" role="status"></p>
-<input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>
 </form></dialog>
 <dialog id="camera"><h2>掃條碼</h2><video autoplay playsinline muted></video><p id="cameraStatus" role="status"></p><form id="barcodeForm"><label>條碼號碼<input name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" required></label><div class="actions"><button class="primary">查找</button><button type="button" data-close>取消</button></div></form></dialog>

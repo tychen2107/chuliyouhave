@@ -82,7 +82,7 @@ function edit(item, code = '') {
   const form = $('#form');
   form.reset();
   form.querySelector(".primary").disabled = false;
-  $('#lookupStatus').textContent = '';
+  $('#scanResult').textContent = !item && code ? '找不到已存的商品。你可以拍照辨識品名和規格，或手動填寫。' : '';
   $('#recognitionStatus').textContent = '';
   categoryOptions(form.elements.category, itemCategory(item?.category), true);
   showCustomCategory();
@@ -515,17 +515,6 @@ async function detectCode(source) {
   } catch { return ''; }
 }
 
-$('#publicLookup').onclick = () => {
-  const code = $('#form').elements.code.value.trim();
-  if (!/^\d{8,14}$/.test(code)) {
-    $('#lookupStatus').textContent = '請先掃描或輸入條碼。';
-    return;
-  }
-  const query = new URLSearchParams({q: '"' + code + '" 商品', gl: 'tw', hl: 'zh-TW'});
-  window.open('https://www.google.com/search?' + query, '_blank', 'noopener,noreferrer');
-  $('#lookupStatus').textContent = '請核對通路頁的條碼，再複製品名和規格。';
-};
-
 const photoPicker = $('#form').elements.photo;
 const cameraPicker = $('#capturePhoto');
 $('#takePhoto').onclick = () => cameraPicker.click();
@@ -566,7 +555,7 @@ $('#readPhoto').onclick = async event => {
       ? '已帶入' + filled.join('、') + '，請核對後再儲存。'
       : '這張照片沒有辨識到可帶入的資料，或欄位已有內容。';
   } catch {
-    if (current()) status.textContent = '照片辨識未完成。可重試、查台灣通路或手動填寫。';
+    if (current()) status.textContent = '照片辨識未完成。可以再試一次或手動填寫。';
   } finally {
     control.disabled = false;
   }
