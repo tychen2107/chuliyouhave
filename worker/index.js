@@ -34,7 +34,11 @@ async function firestoreToken(env, request) {
     method: 'POST', body: JSON.stringify({...JSON.parse(env.FIREBASE_SCHEDULER), returnSecureToken: true}),
     headers: {'Content-Type': 'application/json'}, signal: requestTimeout(), redirect: 'manual'
   });
-  if (!response.ok) throw new Error('Firebase scheduler authentication failed (' + response.status + ')');
+  if (!response.ok) {
+  const error = await response.json().catch(() => null);
+  const code = error?.error?.message?.match(/^[A-Z][A-Z0-9_]{2,79}(?=$|\s*:)/)?.[0] || 'UNKNOWN';
+  throw new Error('Firebase scheduler authentication failed (' + response.status + '): ' + code);
+  }
   const result = await response.json();
   session = {key: env.FIREBASE_API_KEY, token: result.idToken, until: Date.now() + (Number(result.expiresIn) - 60) * 1000};
   return session.token;
