@@ -520,6 +520,17 @@ function loadOCR() {
   return ocrLibrary;
 }
 
+const photoPicker = $('#form').elements.photo;
+const cameraPicker = $('#capturePhoto');
+$('#takePhoto').onclick = () => cameraPicker.click();
+cameraPicker.onchange = () => {
+  if (!cameraPicker.files.length) return;
+  const photo = new DataTransfer();
+  photo.items.add(cameraPicker.files[0]);
+  photoPicker.files = photo.files;
+  cameraPicker.value = '';
+};
+
 const cropDialog = $('#labelCrop');
 const cropPreview = cropDialog.querySelector('canvas');
 const cropControl = $('#readCrop');

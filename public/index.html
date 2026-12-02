@@ -21,7 +21,9 @@
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
 <label>品名<input name="title" required maxlength="120"></label><label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label><label>規格<input name="spec" maxlength="500"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div>
-<label>商品照片<input name="photo" type="file" accept="image/*" capture="environment"></label>
+<label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
+<div class="actions"><button type="button" id="takePhoto">直接拍照</button></div>
+<input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
 <div class="actions"><button type="button" id="publicLookup">查公開商品資料</button><button type="button" id="focusLabel">框選文字區</button><button type="button" id="readLabel">辨識背標與條碼</button><button class="primary">儲存</button><button type="button" data-close>取消</button></div><p id="ocrStatus" role="status"></p><div id="ocrResult" hidden><label>辨識結果（可複製或修正）<textarea id="ocrText" rows="4"></textarea></label></div></form></dialog>
 <dialog id="labelCrop">
 <h2>框選文字區</h2>
