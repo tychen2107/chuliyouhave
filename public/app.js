@@ -560,7 +560,9 @@ $('#readLabel').onclick = async () => {
     if (title && !fields.title.value) fields.title.value = title.slice(0, 120);
     if (spec && !fields.spec.value) fields.spec.value = spec.slice(0, 500);
     if (expiry && !editing && !fields.expiry.value) fields.expiry.value = expiry;
-    status.textContent = '請核對辨識欄位；無法確認的效期可以留空。';
+    status.textContent = title || spec || expiry
+      ? '請核對辨識欄位；無法確認的效期可以留空。'
+      : '未能辨識品名、規格或效期。可手動填寫，或將背標文字拍清楚後重試。';
   } catch {
     if (matchesPhoto()) status.textContent = '文字辨識未完成，可以手動填寫或換張照片再試。';
   } finally {

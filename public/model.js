@@ -55,8 +55,8 @@ export const barcodeKey = value => /^0\d{12}$/.test(value) ? value.slice(1) : va
 export function labelFields(raw) {
   const lines = raw.split('\n').map(line => line.replace(/(?<=[一-龯])\s+(?=[一-龯])/g, '').trim());
   const title = lines.map(line => line.match(/(?:品名|商品名稱|產品名稱)\s*[:：]\s*(.+)/)?.[1]).find(Boolean);
-  const spec = lines.map(line => line.match(/(?:規格|容量|淨重)\s*[:：]\s*(.+)/)?.[1]).find(Boolean)
-    || raw.match(/\d+(?:\.\d+)?\s*(?:mL|mg|kg|g|抽|毫升|公克|公斤|入)(?![a-z])/i)?.[0];
+  const spec = lines.map(line => line.match(/^(?:規格|容量|淨重|內容量)\s*[:：]\s*(.+)/)?.[1]).find(Boolean)
+    || lines.find(line => /^\d+\s*(?:抽|張|捲|包|入)(?:\s*[×xX]\s*\d+\s*(?:包|入|捲))?$/.test(line));
   const match = lines.join(' ').match(/(?:EXP(?:IRY(?:\s*DATE)?)?(?![a-z])|有效日期|有效期限|到期日|賞味期限)\s*[:：]?\s*(民國\s*)?(20\d{2}|\d{2,3})(?:\s*[年./-]\s*|(?=\d))(\d{1,2})(?:\s*[月./-]\s*|(?=\d))(\d{1,2})\s*日?(?!\d)/i);
   let expiry = '';
   if (match) {
