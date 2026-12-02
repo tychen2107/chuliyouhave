@@ -520,13 +520,131 @@ function loadOCR() {
   return ocrLibrary;
 }
 
-$('#readLabel').onclick = async () => {
+const cropDialog = $('#labelCrop');
+const cropPreview = cropDialog.querySelector('canvas');
+const cropControl = $('#readCrop');
+let cropPhoto;
+let cropSource;
+let cropStart;
+let cropBox;
+let cropPointer;
+
+function paintCrop() {
+  const ctx = cropPreview.getContext('2d');
+  ctx.clearRect(0, 0, cropPreview.width, cropPreview.height);
+  ctx.drawImage(cropSource, 0, 0);
+  if (cropBox) {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(...cropBox);
+    ctx.strokeStyle = '#345425';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(...cropBox);
+  }
+}
+
+function cropPoint(event) {
+  const box = cropPreview.getBoundingClientRect();
+  const x = (event.clientX - box.left) * cropPreview.width / box.width;
+  const y = (event.clientY - box.top) * cropPreview.height / box.height;
+  return [Math.max(0, Math.min(x, cropPreview.width)), Math.max(0, Math.min(y, cropPreview.height))];
+}
+
+cropPreview.onpointerdown = event => {
+  if (cropPointer !== undefined) return;
+  cropPointer = event.pointerId;
+  cropPreview.setPointerCapture(cropPointer);
+  cropStart = cropPoint(event);
+  cropBox = null;
+  cropControl.disabled = true;
+  paintCrop();
+};
+cropPreview.onpointermove = event => {
+  if (event.pointerId !== cropPointer) return;
+  const [x, y] = cropPoint(event);
+  const [startX, startY] = cropStart;
+  cropBox = [Math.min(x, startX), Math.min(y, startY), Math.abs(x - startX), Math.abs(y - startY)];
+  cropControl.disabled = cropBox[2] < 12 || cropBox[3] < 12;
+  paintCrop();
+};
+cropPreview.onpointerup = cropPreview.onpointercancel = event => {
+  if (event.pointerId === cropPointer) cropPointer = undefined;
+};
+cropDialog.addEventListener('close', () => {
+  cropSource = cropPhoto = cropBox = cropStart = cropPointer = undefined;
+  cropControl.disabled = true;
+});
+
+$('#focusLabel').onclick = async () => {
   const form = $('#form');
-  const photo = form.elements.namedItem('photo').files[0];
+  const photo = form.elements.photo.files[0];
+  if (!photo) { $('#ocrStatus').textContent = '請先拍攝或選擇包裝照片。'; return; }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(photo);
+    if (!$('#editor').open || form.elements.photo.files[0] !== photo || cropDialog.open) return;
+    cropPhoto = photo;
+    const ratio = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    cropSource = node('canvas');
+    cropSource.width = cropPreview.width = Math.round(bitmap.width * ratio);
+    cropSource.height = cropPreview.height = Math.round(bitmap.height * ratio);
+    cropSource.getContext('2d').drawImage(bitmap, 0, 0, cropSource.width, cropSource.height);
+    cropControl.disabled = true;
+    cropBox = null;
+    paintCrop();
+    cropDialog.showModal();
+  } catch {
+    $('#ocrStatus').textContent = '無法讀取照片，請改用 JPG 或 PNG。';
+  } finally {
+    bitmap?.close();
+  }
+};
+
+function enhancedCrop(source, region) {
+  const [x, y, width, height] = region;
+  const out = node('canvas');
+  const scale = Math.min(3, 2200 / Math.max(width, height));
+  out.width = Math.round(width * scale);
+  out.height = Math.round(height * scale);
+  const ctx = out.getContext('2d', {willReadFrequently: true});
+  ctx.drawImage(source, x, y, width, height, 0, 0, out.width, out.height);
+
+  // The red channel darkens blue printing. Stretch contrast only inside the selected area.
+  const image = ctx.getImageData(0, 0, out.width, out.height);
+  const data = image.data;
+  const counts = new Uint32Array(256);
+  for (let index = 0; index < data.length; index += 4) counts[data[index]]++;
+  const cutoff = data.length / 400;
+  let low = 0;
+  let high = 255;
+  for (let count = counts[low]; low < 255 && count < cutoff;) count += counts[++low];
+  for (let count = counts[high]; high > low && count < cutoff;) count += counts[--high];
+  const stretch = 255 / Math.max(1, high - low);
+  for (let index = 0; index < data.length; index += 4) {
+    const value = (data[index] - low) * stretch;
+    data[index] = data[index + 1] = data[index + 2] = value;
+  }
+  ctx.putImageData(image, 0, 0);
+  return out;
+}
+
+cropControl.onclick = () => {
+  if (cropControl.disabled || !cropSource || !cropBox) return;
+  const photo = cropPhoto;
+  const image = enhancedCrop(cropSource, cropBox);
+  cropDialog.close();
+  void recognizeLabel(photo, image);
+};
+
+$('#readLabel').onclick = () => recognizeLabel($('#form').elements.photo.files[0]);
+
+async function recognizeLabel(photo, focusedImage) {
+  const form = $('#form');
   const status = $('#ocrStatus');
   if (!photo) { status.textContent = '請先拍攝或選擇包裝照片。'; return; }
   const control = $('#readLabel');
-  control.disabled = true;
+  if (control.disabled) return;
+  control.disabled = $('#focusLabel').disabled = true;
   form.querySelector('.primary').disabled = true;
   status.textContent = '正在辨識包裝文字，首次需下載語言模型。';
   let worker;
@@ -550,7 +668,7 @@ $('#readLabel').onclick = async () => {
       legacyCore: false,
       legacyLang: false
     });
-    const result = await worker.recognize(photo);
+    const result = await worker.recognize(focusedImage || photo);
     if (!matchesPhoto()) return;
     const raw = result.data.text.trim();
     $('#ocrText').value = raw;
@@ -568,7 +686,7 @@ $('#readLabel').onclick = async () => {
   } finally {
     await barcodeResult;
     await worker?.terminate().catch(() => {});
-    control.disabled = false;
+    control.disabled = $('#focusLabel').disabled = false;
     form.querySelector('.primary').disabled = false;
   }
 };
@@ -617,7 +735,7 @@ const pushTokenKey = 'chuliyou-device-push';
 const deviceToken = () => {
   try { return JSON.parse(localStorage.getItem(pushTokenKey)); }
   catch { return null; }
-};
+}
 
 async function disconnectPush() {
   const saved = deviceToken();
