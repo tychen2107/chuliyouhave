@@ -27,7 +27,8 @@
 <label>規格<input name="spec" maxlength="500"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div>
 <label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
-<div class="actions"><button type="button" id="takePhoto">直接拍照</button></div>
+<div class="actions"><button type="button" id="takePhoto">直接拍照</button><button type="button" id="readPhoto">試用照片辨識</button></div>
+<p id="recognitionStatus" role="status"></p>
 <input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>
 </form></dialog>

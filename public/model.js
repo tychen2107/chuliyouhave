@@ -59,6 +59,25 @@ export function itemCategory(value) {
   return name.length <= 24 && !['未分類', '全部分類'].includes(name) ? name : '';
 }
 
+export function recognizedFields(items) {
+  const lines = items.filter(({score}) => score >= 0.75)
+    .map(({text}) => text.normalize('NFKC').replace(/规/g, '規').replace(/数/g, '數').trim());
+  const named = lines.map(line => line.match(/^(?:品名|商品名稱|產品名稱)\s*:\s*(.+)/)?.[1]
+    ?.split(/\s*(?:用途|規格)\s*:/)[0].trim()).find(Boolean);
+  const simpleNames = lines.filter(line => /^[\p{Script=Han}]{4,20}$/u.test(line));
+  const title = named || (simpleNames.length === 1 ? simpleNames[0] : '');
+  const spec = lines.map(line => line.match(/^(?:規格|容量|淨重|內容量|抽數)\s*:\s*(.+)/)?.[1]).find(Boolean) || '';
+  const expiryDates = new Set();
+  for (const line of lines) {
+    const match = line.match(/(?:^|\s)(?:EXP(?:IRY(?:\s*DATE)?)?|有效日期|有效期限|到期日|賞味期限)\s*:?\s*(20\d{2})[\s./年-]?(\d{2})[\s./月-]?(\d{2})(?!\d)/i);
+    if (!match) continue;
+    const day = match.slice(1).join('-');
+    const parsed = new Date(day + 'T00:00:00Z');
+    if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day) expiryDates.add(day);
+  }
+  return {title, spec, expiry: expiryDates.size === 1 ? [...expiryDates][0] : ''};
+}
+
 export function parseBackup(data) {
   const isText = value => typeof value === 'string';
   const validId = value => isText(value) && /^[a-f0-9-]{36}$/.test(value);

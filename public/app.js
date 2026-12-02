@@ -1,4 +1,4 @@
-import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, parseBackup, barcodeKey} from "./model.js";
+import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey} from "./model.js";
 const $ = selector => document.querySelector(selector);
 const storageKey = 'chuliyou-inventory-v1';
 function legacyItems() {
@@ -83,6 +83,7 @@ function edit(item, code = '') {
   form.reset();
   form.querySelector(".primary").disabled = false;
   $('#lookupStatus').textContent = '';
+  $('#recognitionStatus').textContent = '';
   categoryOptions(form.elements.category, itemCategory(item?.category), true);
   showCustomCategory();
   $('#editorTitle').textContent = item ? '編輯備品' : '新增備品';
@@ -534,6 +535,41 @@ cameraPicker.onchange = () => {
   photo.items.add(cameraPicker.files[0]);
   photoPicker.files = photo.files;
   cameraPicker.value = '';
+};
+
+$('#readPhoto').onclick = async event => {
+  const control = event.currentTarget;
+  const photo = photoPicker.files[0];
+  const status = $('#recognitionStatus');
+  if (!photo) {
+    status.textContent = '請先拍攝或選擇商品照片。';
+    return;
+  }
+  const editor = $('#editor');
+  const form = $('#form');
+  const previousEdit = editing;
+  const current = () => editor.open && photoPicker.files[0] === photo && editing === previousEdit;
+  control.disabled = true;
+  status.textContent = '正在辨識。第一次會下載辨識元件，請保持網路連線。';
+  try {
+    const {recognizePhoto} = await import('./paddle-ocr-v5.js');
+    const result = recognizedFields(await recognizePhoto(photo));
+    if (!current()) return;
+    const fields = form.elements;
+    const filled = [];
+    for (const [field, label] of [['title', '品名'], ['spec', '規格'], ['expiry', '效期']]) {
+      if (!result[field] || fields[field].value || (field === 'expiry' && previousEdit)) continue;
+      fields[field].value = field === 'expiry' ? result[field] : result[field].slice(0, fields[field].maxLength);
+      filled.push(label);
+    }
+    status.textContent = filled.length
+      ? '已帶入' + filled.join('、') + '，請核對後再儲存。'
+      : '這張照片沒有辨識到可帶入的資料，或欄位已有內容。';
+  } catch {
+    if (current()) status.textContent = '照片辨識未完成。可重試、查台灣通路或手動填寫。';
+  } finally {
+    control.disabled = false;
+  }
 };
 
 function cloudMessage(error) {
