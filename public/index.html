@@ -7,6 +7,20 @@
 .photo-entry .actions{gap:8px}
 #scanResult{margin:0 0 12px}
 #scanResult:empty,#recognitionStatus:empty{display:none}
+.stock-card{padding:0;margin:8px 0}
+.stock-card details{margin:0}
+.stock-summary{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px;cursor:pointer;list-style:none}
+.stock-summary::-webkit-details-marker{display:none}
+.stock-summary .thumb{width:46px;height:46px;object-fit:cover;border-radius:8px;background:#efe2cf}
+.stock-summary strong,.stock-summary small{display:block;overflow-wrap:anywhere}
+.stock-summary small{margin-top:2px;color:#6e5342}
+.stock-count{text-align:right;white-space:nowrap}
+.stock-count::after{content:' ›';color:#855f45}
+details[open] .stock-count::after{content:' ⌄'}
+.stock-detail{padding:0 12px 12px}
+.stock-detail .actions{margin:8px 0}
+#stockMode{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#stockMode input{margin:0}
 </style>
 <main><header><img src="./icon-192.png" alt="裝著日用品的茄芷袋"><div><h1>厝裡有</h1><p>家裡還有多少，打開就知道。</p></div></header>
 <section id="account">
@@ -28,17 +42,22 @@
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
 <p id="scanResult" role="status"></p>
 <div class="photo-entry">
-<label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
-<div class="actions"><button type="button" id="takePhoto">直接拍照</button><button type="button" id="readPhoto">辨識照片</button></div>
+<label>辨識用照片（從相簿選擇）<input id="ocrPhoto" type="file" accept="image/*"></label>
+<div class="actions"><button type="button" id="takePhoto">拍攝文字</button><button type="button" id="readPhoto">辨識照片</button></div>
 <p id="recognitionStatus" role="status"></p>
 <input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
 </div>
+<label>商品封面（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
+<div class="actions"><button type="button" id="takeCover">拍攝商品外觀</button></div>
+<input type="file" id="captureCover" accept="image/*" capture="environment" hidden>
+<label id="removeCover" hidden><span>移除目前封面</span><input name="removePhoto" type="checkbox"></label>
 <label>品名<input name="title" required maxlength="120"></label>
 <label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label>
 <label>分類<select name="category"><option value="">未分類</option></select></label>
 <label id="customCategoryField" hidden>自訂分類名稱<input name="customCategory" maxlength="24" disabled></label>
 <label>規格<input name="spec" maxlength="500"></label>
-<div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div>
+<label id="stockMode"><span>僅記錄數量（不通知）</span><input name="stockOnly" type="checkbox"></label>
+<div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><div id="initialReminders"><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div></div>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>
 </form></dialog>
 <dialog id="camera"><h2>掃條碼</h2><video autoplay playsinline muted></video><p id="cameraStatus" role="status"></p><form id="barcodeForm"><label>條碼號碼<input name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" required></label><div class="actions"><button class="primary">查找</button><button type="button" data-close>取消</button></div></form></dialog>

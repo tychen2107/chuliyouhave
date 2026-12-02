@@ -90,10 +90,29 @@ function edit(item, code = '') {
   form.elements.namedItem('title').value = item?.title || '';
   form.elements.namedItem('code').value = item?.code || code;
   form.elements.namedItem('spec').value = item?.spec || '';
+  $('#removeCover').hidden = !item?.photo;
+  form.elements.stockOnly.checked = item?.stockOnly === true;
   $('#batchfields').hidden = Boolean(item);
   form.elements.quantity.disabled = Boolean(item);
   mountReminders(form.querySelector('.reminderEditor'));
+  showStockMode();
   $('#editor').showModal();
+}
+
+function showStockMode() {
+  const form = $('#form');
+  const stockOnly = form.elements.stockOnly.checked;
+  $('#initialReminders').hidden = stockOnly;
+  for (const input of $('#initialReminders').querySelectorAll('input')) input.disabled = stockOnly;
+}
+$('#form').elements.stockOnly.onchange = showStockMode;
+
+function deductStock(item) {
+  return update(item.id, record => {
+    const batch = record.batches.filter(entry => entry.quantity > 0)
+      .sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'))[0];
+    if (batch) batch.quantity--;
+  });
 }
 
 function reminderLine(parent, label, date) {
@@ -103,6 +122,7 @@ function reminderLine(parent, label, date) {
 function render() {
   const list = $('#inventory');
   const due = $('#due');
+  const expanded = new Set([...list.querySelectorAll('.stock-card details[open]')].map(details => details.parentElement.id));
   list.replaceChildren();
   due.replaceChildren();
   const now = Date.now();
@@ -111,7 +131,7 @@ function render() {
   categoryOptions(filter, filter.value);
   const selectedCategory = filter.value;
   for (const item of items) {
-    for (const batch of item.batches) {
+    for (const batch of item.stockOnly ? [] : item.batches) {
       for (const reminder of batch.reminders) {
         if (batch.quantity && !reminder.done && Date.parse(reminder.at) <= now) {
           due.append(node('p', item.title + '｜效期提醒 ' + new Date(reminder.at).toLocaleString('zh-TW')),
@@ -122,7 +142,7 @@ function render() {
         }
       }
     }
-    if (item.replacement && Date.parse(item.replacement.next) <= now) {
+    if (!item.stockOnly && item.replacement && Date.parse(item.replacement.next) <= now) {
       due.append(node('p', item.title + '｜該更換了'), button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item)));
     }
     const category = itemCategory(item.category);
@@ -130,36 +150,59 @@ function render() {
       (item.title.toLowerCase().includes(query) || item.code.includes(query));
     const card = node('article');
     card.id = 'item-' + item.id;
-    card.append(node('h2', item.title), node('p', [category || '未分類', item.spec, item.code].filter(Boolean).join(' · ')));
-    if (item.photo) {
-      const img = node('img');
-      img.src = item.photo;
-      img.alt = item.title;
-      card.append(img);
-    }
+    card.className = 'stock-card';
     const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
-    card.append(node('p', '未拆庫存 ' + stock));
+    const details = node('details');
+    details.open = expanded.has(card.id);
+    const summary = node('summary');
+    summary.className = 'stock-summary';
+    const thumb = node(item.photo ? 'img' : 'span');
+    thumb.className = 'thumb';
+    if (item.photo) {
+      thumb.src = item.photo;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+    } else {
+      thumb.hidden = true;
+      summary.style.gridTemplateColumns = 'minmax(0,1fr) auto';
+    }
+    const description = node('span');
+    description.append(node('strong', item.title), node('small', category || '未分類'));
+    const count = node('span', '庫存 ' + stock);
+    count.className = 'stock-count';
+    summary.append(thumb, description, count);
+    const detail = node('div');
+    detail.className = 'stock-detail';
+    if (item.spec || item.code) detail.append(node('p', [item.spec, item.code].filter(Boolean).join(' · ')));
     const actions = node('div');
     actions.className = 'actions';
-    actions.append(button('補貨', () => $('#restock-' + item.id).showModal()), button('編輯', () => edit(item)), button('移除', () => {
+    const deduct = button('扣 1 件', () => deductStock(item));
+    deduct.disabled = stock === 0;
+    actions.append(button('補貨', () => $('#restock-' + item.id).showModal()), deduct, button('編輯', () => edit(item)), button('移除', () => {
       if (confirm('移除這項備品及它的提醒？')) change(item.id, () => null);
     }));
-    card.append(actions);
-    for (const batch of item.batches) {
-      const row = node('section');
-      row.append(node('p', '剩 ' + batch.quantity + '｜' + (batch.expiry ? '效期 ' + batch.expiry : '未填效期')));
-      for (const reminder of batch.reminders.filter(r => !r.done)) reminderLine(row, '提醒時間 ', reminder.at);
-      row.append(button('編輯批次與提醒', () => editBatch(item, batch)));
-      if (batch.quantity > 0) row.append(button('開封使用', () => update(item.id, record => { const current = record.batches.find(entry => entry.id === batch.id);
-        if (current?.quantity > 0) current.quantity--; })));
-      card.append(row);
+    detail.append(actions);
+    if (!item.stockOnly) {
+      for (const batch of item.batches) {
+        const row = node('section');
+        row.append(node('p', '剩 ' + batch.quantity + '｜' + (batch.expiry ? '效期 ' + batch.expiry : '未填效期')));
+        for (const reminder of batch.reminders.filter(r => !r.done)) reminderLine(row, '提醒時間 ', reminder.at);
+        row.append(button('編輯批次與提醒', () => editBatch(item, batch)));
+        if (batch.quantity > 0) row.append(button('開封使用', () => update(item.id, record => {
+          const current = record.batches.find(entry => entry.id === batch.id);
+          if (current?.quantity > 0) current.quantity--;
+        })));
+        detail.append(row);
+      }
+      reminderLine(detail, '下次更換提醒 ', item.replacement?.next);
+      detail.append(button('設定更換提醒', () => $('#replace-' + item.id).showModal()));
+      if (item.replacement) detail.append(button('已更換', () => renew(item)), button('稍後更換', () => $('#later-' + item.id).showModal()),
+        button('取消更換提醒', () => { if (confirm('取消這項更換提醒？')) update(item.id, record => { record.replacement = null; }); }));
     }
-    reminderLine(card, '下次更換提醒 ', item.replacement?.next);
-    card.append(button('設定更換提醒', () => $('#replace-' + item.id).showModal()));
-    if (item.replacement) card.append(button('已更換', () => renew(item)), button('稍後更換', () => $('#later-' + item.id).showModal()),
-      button('取消更換提醒', () => { if (confirm('取消這項更換提醒？')) update(item.id, record => { record.replacement = null; }); }));
+    details.append(summary, detail);
+    card.append(details);
     card.append(
-      inputDialog('restock-' + item.id, '補貨', '<label>數量<input name="quantity" type="number" min="1" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div>', data => {
+      inputDialog('restock-' + item.id, '補貨', '<label>數量<input name="quantity" type="number" min="1" max="99999" value="1" required></label>' + (item.stockOnly ? '' : '<label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div>'), data => {
         const batch = makeBatch(data);
         return update(item.id, record => { record.batches.push(batch); });
       }),
@@ -274,7 +317,7 @@ function makeBatch(data, original) {
   // Keep multiple configured times but coalesce exact duplicates.
   const times = [...new Set(data.getAll('reminder').map(instant))];
   return {
-    id: original?.id || crypto.randomUUID(), quantity: Number(data.get('quantity')), expiry: data.get('expiry'),
+    id: original?.id || crypto.randomUUID(), quantity: Number(data.get('quantity')), expiry: data.get('expiry') || '',
     reminders: times.map(at => previous.get(at) || {id: crypto.randomUUID(), at, done: false, sent: false})
   };
 }
@@ -351,9 +394,11 @@ $('#form').onsubmit = async event => {
     if (!$('#editor').open || editing !== current) return;
     const id = current?.id || crypto.randomUUID();
     const batch = current ? null : makeBatch(data);
+    const stockOnly = data.has('stockOnly');
     const saved = await change(id, existing => {
       if (current && !existing) throw new Error('備品已在其他裝置移除。');
-      return {id, title, code, category, spec: data.get('spec').trim(), photo: photo || existing?.photo || '',
+      return {id, title, code, category, stockOnly, spec: data.get('spec').trim(),
+        photo: photo || (data.has('removePhoto') ? '' : existing?.photo || ''),
         batches: existing?.batches || [batch], replacement: existing?.replacement || null};
     });
     if (saved) $('#editor').close();
@@ -371,7 +416,11 @@ function lookup(code) {
     $('#categoryFilter').value = '';
     $('#search').value = item.code;
     render();
-    $('#item-' + item.id)?.scrollIntoView();
+    const card = $('#item-' + item.id);
+    if (card) {
+      card.querySelector('details').open = true;
+      card.scrollIntoView();
+    }
   } else {
     edit(null, code);
   }
@@ -515,16 +564,20 @@ async function detectCode(source) {
   } catch { return ''; }
 }
 
-const photoPicker = $('#form').elements.photo;
-const cameraPicker = $('#capturePhoto');
-$('#takePhoto').onclick = () => cameraPicker.click();
-cameraPicker.onchange = () => {
-  if (!cameraPicker.files.length) return;
-  const photo = new DataTransfer();
-  photo.items.add(cameraPicker.files[0]);
-  photoPicker.files = photo.files;
-  cameraPicker.value = '';
-};
+const photoPicker = $('#ocrPhoto');
+function photoCapture(buttonId, cameraId, destination) {
+  const camera = $(cameraId);
+  $(buttonId).onclick = () => camera.click();
+  camera.onchange = () => {
+    if (!camera.files.length) return;
+    const photo = new DataTransfer();
+    photo.items.add(camera.files[0]);
+    destination.files = photo.files;
+    camera.value = '';
+  };
+}
+photoCapture('#takePhoto', '#capturePhoto', photoPicker);
+photoCapture('#takeCover', '#captureCover', $('#form').elements.photo);
 
 $('#readPhoto').onclick = async event => {
   const control = event.currentTarget;

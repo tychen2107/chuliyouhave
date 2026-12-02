@@ -47,7 +47,7 @@ export function pushQueue(item, before) {
   const previous = new Set(before?.sent || []);
   const sent = entries.filter(entry => previous.has(entry.key)).map(entry => entry.key);
   const pending = entries.filter(entry => !previous.has(entry.key));
-  return {entries, sent, dueAt: pending.length ? Math.min(...pending.map(entry => entry.at)) : null};
+  return {entries, sent, dueAt: !item.stockOnly && pending.length ? Math.min(...pending.map(entry => entry.at)) : null};
 }
 
 export const barcodeKey = value => /^0\d{12}$/.test(value) ? value.slice(1) : value;
@@ -111,6 +111,6 @@ export function parseBackup(data) {
           !['days', 'months'].includes(unit) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('更換提醒格式不符。');
       replacement = {start, next: instant(next), interval, unit, time, sent: sent === true};
     }
-    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), batches, replacement};
+    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), stockOnly: item.stockOnly === true, batches, replacement};
   });
 }
