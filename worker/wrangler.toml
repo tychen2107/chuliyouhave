@@ -1,0 +1,13 @@
+name = "chuliyou-reminders"
+main = "index.js"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+FIREBASE_PROJECT = "chuliyouhave-6f100"
+FIREBASE_API_KEY = "AIzaSyDykrZdOx274KM_JyPA5mJ2OFRUrHU7w7o"
+
+[triggers]
+crons = ["*/5 * * * *"]
