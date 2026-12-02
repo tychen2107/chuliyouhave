@@ -11,3 +11,6 @@ FIREBASE_API_KEY = "AIzaSyDykrZdOx274KM_JyPA5mJ2OFRUrHU7w7o"
 
 [triggers]
 crons = ["*/5 * * * *"]
+[observability.logs]
+enabled = true
+invocation_logs = true
