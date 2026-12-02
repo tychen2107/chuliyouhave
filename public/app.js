@@ -1,4 +1,4 @@
-import {dateString, offsetDate, nextDate, instant, localInput, labelFields, parseBackup, barcodeKey} from "./model.js";
+import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, parseBackup, barcodeKey} from "./model.js";
 const $ = selector => document.querySelector(selector);
 const storageKey = 'chuliyou-inventory-v1';
 function legacyItems() {
@@ -82,9 +82,9 @@ function edit(item, code = '') {
   const form = $('#form');
   form.reset();
   form.querySelector(".primary").disabled = false;
-  $("#readLabel").disabled = false;
-  $('#ocrResult').hidden = true;
-  $('#ocrStatus').textContent = '';
+  $('#lookupStatus').textContent = '';
+  categoryOptions(form.elements.category, itemCategory(item?.category), true);
+  showCustomCategory();
   $('#editorTitle').textContent = item ? '編輯備品' : '新增備品';
   form.elements.namedItem('title').value = item?.title || '';
   form.elements.namedItem('code').value = item?.code || code;
@@ -106,6 +106,9 @@ function render() {
   due.replaceChildren();
   const now = Date.now();
   const query = $('#search').value.trim().toLowerCase();
+  const filter = $('#categoryFilter');
+  categoryOptions(filter, filter.value);
+  const selectedCategory = filter.value;
   for (const item of items) {
     for (const batch of item.batches) {
       for (const reminder of batch.reminders) {
@@ -121,10 +124,12 @@ function render() {
     if (item.replacement && Date.parse(item.replacement.next) <= now) {
       due.append(node('p', item.title + '｜該更換了'), button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item)));
     }
-    const matches = item.title.toLowerCase().includes(query) || item.code.includes(query);
+    const category = itemCategory(item.category);
+    const matches = (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
+      (item.title.toLowerCase().includes(query) || item.code.includes(query));
     const card = node('article');
     card.id = 'item-' + item.id;
-    card.append(node('h2', item.title), node('p', [item.spec, item.code].filter(Boolean).join(' · ')));
+    card.append(node('h2', item.title), node('p', [category || '未分類', item.spec, item.code].filter(Boolean).join(' · ')));
     if (item.photo) {
       const img = node('img');
       img.src = item.photo;
@@ -173,7 +178,7 @@ function render() {
     list.append(card);
   }
   due.hidden = !due.childElementCount;
-  if (![...list.children].some(card => !card.hidden)) list.append(node('p', query ? '找不到符合的備品。' : '還沒有備品。掃條碼或新增第一項。'));
+  if (![...list.children].some(card => !card.hidden)) list.append(node('p', query || selectedCategory ? '找不到符合的備品。' : '還沒有備品。掃條碼或新增第一項。'));
 }
 
 function inputDialog(id, title, fields, submit) {
@@ -302,14 +307,23 @@ function editBatch(item, batch) {
 async function readPhoto(file) {
   if (!file?.size) return '';
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, 850 / Math.max(img.width, img.height));
-  const canvas = node('canvas');
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  img.close();
-  const jpeg = canvas.toDataURL('image/jpeg', 0.8);
-  return jpeg.length <= 450000 ? jpeg : canvas.toDataURL('image/jpeg', 0.58);
+  try {
+    const canvas = node('canvas');
+    const ctx = canvas.getContext('2d');
+    for (const size of [720, 540, 400, 280, 180]) {
+      const scale = Math.min(1, size / Math.max(img.width, img.height));
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const photo = canvas.toDataURL('image/jpeg', 0.72);
+      if (photo.length <= 160000 && photo.startsWith('data:image/jpeg;')) return photo;
+    }
+    throw new Error('無法壓縮照片');
+  } finally {
+    img.close();
+  }
 }
 
 $('#form').onsubmit = async event => {
@@ -319,6 +333,12 @@ $('#form').onsubmit = async event => {
   const code = data.get('code').trim();
   const title = data.get('title').trim();
   if (!title) return;
+  const choice = data.get('category');
+  const category = itemCategory(choice === 'new' ? data.get('customCategory') : choice.slice(9));
+  if (choice === 'new' && !category) {
+    alert('請輸入分類名稱，最多 24 字。');
+    return;
+  }
   if (code && items.some(item => barcodeKey(item.code) === barcodeKey(code) && item.id !== current?.id)) {
     alert('這個條碼已經登錄。');
     return;
@@ -332,7 +352,7 @@ $('#form').onsubmit = async event => {
     const batch = current ? null : makeBatch(data);
     const saved = await change(id, existing => {
       if (current && !existing) throw new Error('備品已在其他裝置移除。');
-      return {id, title, code, spec: data.get('spec').trim(), photo: photo || existing?.photo || '',
+      return {id, title, code, category, spec: data.get('spec').trim(), photo: photo || existing?.photo || '',
         batches: existing?.batches || [batch], replacement: existing?.replacement || null};
     });
     if (saved) $('#editor').close();
@@ -347,6 +367,7 @@ function lookup(code) {
   $('#camera').close();
   const item = items.find(entry => barcodeKey(entry.code) === barcodeKey(code));
   if (item) {
+    $('#categoryFilter').value = '';
     $('#search').value = item.code;
     render();
     $('#item-' + item.id)?.scrollIntoView();
@@ -397,6 +418,28 @@ $('#barcodeForm').onsubmit = event => {
 };
 document.querySelectorAll('[data-close]').forEach(element => { element.onclick = () => element.closest('dialog').close(); });
 $('#add').onclick = () => edit();
+function categoryOptions(select, selected, editor = false) {
+  const names = new Set([...categories, ...items.map(item => itemCategory(item.category)).filter(Boolean)]);
+  select.replaceChildren(new Option(editor ? '未分類' : '全部分類', ''));
+  for (const name of names) select.add(new Option(name, 'category:' + name));
+  if (editor) {
+    select.add(new Option('＋ 新增自訂分類', 'new'));
+    select.value = selected ? 'category:' + selected : '';
+  } else {
+    select.add(new Option('未分類', 'uncategorized'));
+    select.value = [...select.options].some(option => option.value === selected) ? selected : '';
+  }
+}
+
+function showCustomCategory() {
+  const form = $('#form');
+  const active = form.elements.category.value === 'new';
+  $('#customCategoryField').hidden = !active;
+  form.elements.customCategory.disabled = !active;
+  form.elements.customCategory.required = active;
+}
+$('#form').elements.category.onchange = showCustomCategory;
+$('#categoryFilter').onchange = render;
 $('#search').oninput = render;
 $('#export').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify({version: 2, items: items.map(({nextPushAt, ...item}) => item)})], {type: 'application/json'}));
@@ -471,54 +514,16 @@ async function detectCode(source) {
   } catch { return ''; }
 }
 
-$('#publicLookup').onclick = async () => {
-  const form = $('#form');
-  const code = form.elements.code.value.trim();
-  const status = $('#ocrStatus');
+$('#publicLookup').onclick = () => {
+  const code = $('#form').elements.code.value.trim();
   if (!/^\d{8,14}$/.test(code)) {
-    status.textContent = '請先掃描或輸入條碼。';
+    $('#lookupStatus').textContent = '請先掃描或輸入條碼。';
     return;
   }
-  const control = $('#publicLookup');
-  control.disabled = true;
-  status.textContent = '正在查詢公開商品資料…';
-  const isCurrent = () => $('#editor').open && form.elements.code.value.trim() === code;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  try {
-    const url = 'https://world.openproductsfacts.org/api/v2/product/' + code +
-      '.json?fields=product_name_zh,product_name,quantity';
-    const response = await fetch(url, {
-      signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
-      headers: {'X-User-Agent': 'Chuliyou/1.0 (https://github.com/tychen2107/chuliyouhave)'}
-    });
-    if (!isCurrent()) return;
-    const product = response.ok ? (await response.json()).product : null;
-    if (!isCurrent()) return;
-    const name = product?.product_name_zh || product?.product_name;
-    const spec = product?.quantity;
-    if (typeof name === 'string' && !form.elements.title.value) form.elements.title.value = name.slice(0, 120);
-    if (typeof spec === 'string' && !form.elements.spec.value) form.elements.spec.value = spec.slice(0, 500);
-    status.textContent = name || spec ? '已取回公開資料，請核對內容及本批效期。' : '公開資料沒有這項商品，仍可拍背標辨識或直接輸入。';
-  } catch {
-    if (isCurrent()) status.textContent = '公開商品服務暫時無法查詢，仍可拍背標辨識或直接輸入。';
-  } finally {
-    clearTimeout(timer);
-    control.disabled = false;
-  }
+  const query = new URLSearchParams({q: '"' + code + '" 商品', gl: 'tw', hl: 'zh-TW'});
+  window.open('https://www.google.com/search?' + query, '_blank', 'noopener,noreferrer');
+  $('#lookupStatus').textContent = '請核對通路頁的條碼，再複製品名和規格。';
 };
-
-let ocrLibrary;
-function loadOCR() {
-  ocrLibrary ??= new Promise((resolve, reject) => {
-    const script = node('script');
-    script.src = './vendor/tesseract.min.js';
-    script.onload = () => resolve(globalThis.Tesseract);
-    script.onerror = () => { ocrLibrary = null; script.remove(); reject(new Error('OCR unavailable')); };
-    document.head.append(script);
-  });
-  return ocrLibrary;
-}
 
 const photoPicker = $('#form').elements.photo;
 const cameraPicker = $('#capturePhoto');
@@ -529,177 +534,6 @@ cameraPicker.onchange = () => {
   photo.items.add(cameraPicker.files[0]);
   photoPicker.files = photo.files;
   cameraPicker.value = '';
-};
-
-const cropDialog = $('#labelCrop');
-const cropPreview = cropDialog.querySelector('canvas');
-const cropControl = $('#readCrop');
-let cropPhoto;
-let cropSource;
-let cropStart;
-let cropBox;
-let cropPointer;
-
-function paintCrop() {
-  const ctx = cropPreview.getContext('2d');
-  ctx.clearRect(0, 0, cropPreview.width, cropPreview.height);
-  ctx.drawImage(cropSource, 0, 0);
-  if (cropBox) {
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(...cropBox);
-    ctx.strokeStyle = '#345425';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(...cropBox);
-  }
-}
-
-function cropPoint(event) {
-  const box = cropPreview.getBoundingClientRect();
-  const x = (event.clientX - box.left) * cropPreview.width / box.width;
-  const y = (event.clientY - box.top) * cropPreview.height / box.height;
-  return [Math.max(0, Math.min(x, cropPreview.width)), Math.max(0, Math.min(y, cropPreview.height))];
-}
-
-cropPreview.onpointerdown = event => {
-  if (cropPointer !== undefined) return;
-  cropPointer = event.pointerId;
-  cropPreview.setPointerCapture(cropPointer);
-  cropStart = cropPoint(event);
-  cropBox = null;
-  cropControl.disabled = true;
-  paintCrop();
-};
-cropPreview.onpointermove = event => {
-  if (event.pointerId !== cropPointer) return;
-  const [x, y] = cropPoint(event);
-  const [startX, startY] = cropStart;
-  cropBox = [Math.min(x, startX), Math.min(y, startY), Math.abs(x - startX), Math.abs(y - startY)];
-  cropControl.disabled = cropBox[2] < 12 || cropBox[3] < 12;
-  paintCrop();
-};
-cropPreview.onpointerup = cropPreview.onpointercancel = event => {
-  if (event.pointerId === cropPointer) cropPointer = undefined;
-};
-cropDialog.addEventListener('close', () => {
-  cropSource = cropPhoto = cropBox = cropStart = cropPointer = undefined;
-  cropControl.disabled = true;
-});
-
-$('#focusLabel').onclick = async () => {
-  const form = $('#form');
-  const photo = form.elements.photo.files[0];
-  if (!photo) { $('#ocrStatus').textContent = '請先拍攝或選擇包裝照片。'; return; }
-  let bitmap;
-  try {
-    bitmap = await createImageBitmap(photo);
-    if (!$('#editor').open || form.elements.photo.files[0] !== photo || cropDialog.open) return;
-    cropPhoto = photo;
-    const ratio = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    cropSource = node('canvas');
-    cropSource.width = cropPreview.width = Math.round(bitmap.width * ratio);
-    cropSource.height = cropPreview.height = Math.round(bitmap.height * ratio);
-    cropSource.getContext('2d').drawImage(bitmap, 0, 0, cropSource.width, cropSource.height);
-    cropControl.disabled = true;
-    cropBox = null;
-    paintCrop();
-    cropDialog.showModal();
-  } catch {
-    $('#ocrStatus').textContent = '無法讀取照片，請改用 JPG 或 PNG。';
-  } finally {
-    bitmap?.close();
-  }
-};
-
-function enhancedCrop(source, region) {
-  const [x, y, width, height] = region;
-  const out = node('canvas');
-  const scale = Math.min(3, 2200 / Math.max(width, height));
-  out.width = Math.round(width * scale);
-  out.height = Math.round(height * scale);
-  const ctx = out.getContext('2d', {willReadFrequently: true});
-  ctx.drawImage(source, x, y, width, height, 0, 0, out.width, out.height);
-
-  // The red channel darkens blue printing. Stretch contrast only inside the selected area.
-  const image = ctx.getImageData(0, 0, out.width, out.height);
-  const data = image.data;
-  const counts = new Uint32Array(256);
-  for (let index = 0; index < data.length; index += 4) counts[data[index]]++;
-  const cutoff = data.length / 400;
-  let low = 0;
-  let high = 255;
-  for (let count = counts[low]; low < 255 && count < cutoff;) count += counts[++low];
-  for (let count = counts[high]; high > low && count < cutoff;) count += counts[--high];
-  const stretch = 255 / Math.max(1, high - low);
-  for (let index = 0; index < data.length; index += 4) {
-    const value = (data[index] - low) * stretch;
-    data[index] = data[index + 1] = data[index + 2] = value;
-  }
-  ctx.putImageData(image, 0, 0);
-  return out;
-}
-
-cropControl.onclick = () => {
-  if (cropControl.disabled || !cropSource || !cropBox) return;
-  const photo = cropPhoto;
-  const image = enhancedCrop(cropSource, cropBox);
-  cropDialog.close();
-  void recognizeLabel(photo, image);
-};
-
-$('#readLabel').onclick = () => recognizeLabel($('#form').elements.photo.files[0]);
-
-async function recognizeLabel(photo, focusedImage) {
-  const form = $('#form');
-  const status = $('#ocrStatus');
-  if (!photo) { status.textContent = '請先拍攝或選擇包裝照片。'; return; }
-  const control = $('#readLabel');
-  if (control.disabled) return;
-  control.disabled = $('#focusLabel').disabled = true;
-  form.querySelector('.primary').disabled = true;
-  status.textContent = '正在辨識包裝文字，首次需下載語言模型。';
-  let worker;
-  const matchesPhoto = () => $('#editor').open && form.elements.photo.files[0] === photo;
-  const barcodeResult = (async () => {
-    const bitmap = await createImageBitmap(photo);
-    try { return await detectCode(bitmap); }
-    finally { bitmap.close(); }
-  })().catch(() => '');
-  void barcodeResult.then(code => {
-    if (!code || !matchesPhoto()) return;
-    if (!form.elements.code.value) form.elements.code.value = code;
-  });
-  try {
-    const library = await loadOCR();
-    const vendor = new URL('./vendor/', location.href);
-    worker = await library.createWorker(['chi_tra', 'eng'], 1, {
-      workerPath: new URL('worker.min.js', vendor).href,
-      corePath: new URL('tesseract-core-lstm.wasm.js', vendor).href,
-      langPath: new URL('lang/', vendor).href,
-      legacyCore: false,
-      legacyLang: false
-    });
-    const result = await worker.recognize(focusedImage || photo);
-    if (!matchesPhoto()) return;
-    const raw = result.data.text.trim();
-    $('#ocrText').value = raw;
-    $('#ocrResult').hidden = false;
-    const {title, spec, expiry} = labelFields(raw);
-    const fields = form.elements;
-    if (title && !fields.title.value) fields.title.value = title.slice(0, 120);
-    if (spec && !fields.spec.value) fields.spec.value = spec.slice(0, 500);
-    if (expiry && !editing && !fields.expiry.value) fields.expiry.value = expiry;
-    status.textContent = title || spec || expiry
-      ? '請核對辨識欄位；無法確認的效期可以留空。'
-      : '未能辨識品名、規格或效期。可手動填寫，或將背標文字拍清楚後重試。';
-  } catch {
-    if (matchesPhoto()) status.textContent = '文字辨識未完成，可以手動填寫或換張照片再試。';
-  } finally {
-    await barcodeResult;
-    await worker?.terminate().catch(() => {});
-    control.disabled = $('#focusLabel').disabled = false;
-    form.querySelector('.primary').disabled = false;
-  }
 };
 
 function cloudMessage(error) {
@@ -810,6 +644,7 @@ import('./cloud.js').then(module => {
     if (user) $('#signIn').open = false;
     $('#signedIn').hidden = !user;
     $('#search').value = '';
+    $('#categoryFilter').value = '';
     $('#status').textContent = '';
     items = user ? [] : localItems();
     render();

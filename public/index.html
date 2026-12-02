@@ -15,24 +15,21 @@
 <div class="actions"><button class="primary" id="scan">掃條碼</button><button id="add">新增備品</button></div>
 <p id="status" role="status"></p>
 <label>搜尋備品<input id="search" type="search" placeholder="品名或條碼"></label>
+<label>分類<select id="categoryFilter"><option value="">全部分類</option></select></label>
 <section id="due" hidden></section><div id="inventory"></div>
-<details><summary>資料備份</summary><p>備份包含商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
+<details><summary>資料備份</summary><p>備份包含分類、商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
 </main>
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
-<label>品名<input name="title" required maxlength="120"></label><label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label><label>規格<input name="spec" maxlength="500"></label>
+<label>品名<input name="title" required maxlength="120"></label><label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label><div class="actions"><button type="button" id="publicLookup">查台灣通路</button></div>
+<p id="lookupStatus" role="status"></p>
+<label>分類<select name="category"><option value="">未分類</option></select></label>
+<label id="customCategoryField" hidden>自訂分類名稱<input name="customCategory" maxlength="24" disabled></label>
+<label>規格<input name="spec" maxlength="500"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div>
 <label>商品照片（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
 <div class="actions"><button type="button" id="takePhoto">直接拍照</button></div>
 <input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
-<div class="actions"><button type="button" id="publicLookup">查公開商品資料</button><button type="button" id="focusLabel">框選文字區</button><button type="button" id="readLabel">辨識背標與條碼</button><button class="primary">儲存</button><button type="button" data-close>取消</button></div><p id="ocrStatus" role="status"></p><div id="ocrResult" hidden><label>辨識結果（可複製或修正）<textarea id="ocrText" rows="4"></textarea></label></div></form></dialog>
-<dialog id="labelCrop">
-<h2>框選文字區</h2>
-<p>用手指從文字區的一角拖到對角。可以先選品名與規格，再另外選有 EXP 的區域。</p>
-<canvas style="display:block;width:100%;height:auto;touch-action:none"></canvas>
-<div class="actions">
-<button type="button" class="primary" id="readCrop" disabled>辨識框選區</button>
-<button type="button" data-close>返回</button>
-</div>
-</dialog>
+<div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>
+</form></dialog>
 <dialog id="camera"><h2>掃條碼</h2><video autoplay playsinline muted></video><p id="cameraStatus" role="status"></p><form id="barcodeForm"><label>條碼號碼<input name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" required></label><div class="actions"><button class="primary">查找</button><button type="button" data-close>取消</button></div></form></dialog>
 <script defer src="./vendor/zxing.js"></script><script type="module" src="./app.js"></script></html>

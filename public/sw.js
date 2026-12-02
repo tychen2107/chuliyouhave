@@ -1,4 +1,4 @@
-const cacheName = 'chuliyou-release-5';
+const cacheName = 'chuliyou-release-7';
 const assets = ['./', './index.html', './app.js', './model.js', './cloud.js', './theme.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './vendor/zxing.js'];
 self.addEventListener('install', event => event.waitUntil(

@@ -52,21 +52,11 @@ export function pushQueue(item, before) {
 
 export const barcodeKey = value => /^0\d{12}$/.test(value) ? value.slice(1) : value;
 
-export function labelFields(raw) {
-  const lines = raw.split('\n').map(line => line.replace(/(?<=[一-龯])\s+(?=[一-龯])/g, '').trim());
-  const title = lines.map(line => line.match(/(?:品名|商品名稱|產品名稱)\s*[:：]\s*(.+)/)?.[1]?.split(/用途\s*[:：]?/)[0].trim()).find(Boolean);
-  const spec = lines.map(line => line.match(/^(?:規格|容量|淨重|內容量)\s*[:：]\s*(.+)/)?.[1]?.split(/抽數\s*[:：]/)[0].trim()).find(Boolean)
-    || lines.map(line => line.match(/(?:^|\s)抽數\s*[:：]\s*(\d+\s*抽)/)?.[1]).find(Boolean)
-    || lines.find(line => /^\d+\s*(?:抽|張|捲|包|入)(?:\s*[×xX]\s*\d+\s*(?:包|入|捲))?$/.test(line));
-  const match = lines.join(' ').match(/(?:EXP(?:IRY(?:\s*DATE)?)?(?![a-z])|有效日期|有效期限|到期日|賞味期限)\s*[:：]?\s*(民國\s*)?(20\d{2}|\d{2,3})(?:\s*[年./-]\s*|(?=\d))(\d{1,2})(?:\s*[月./-]\s*|(?=\d))(\d{1,2})\s*日?(?!\d)/i);
-  let expiry = '';
-  if (match) {
-    const [, roc, year, month, day] = match;
-    const y = year.length === 4 && !roc ? Number(year) : year.length === 3 ? 1911 + Number(year) : 0;
-    const value = [y, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
-    if (y && dateString(new Date(y, Number(month) - 1, Number(day))) === value) expiry = value;
-  }
-  return {title, spec, expiry};
+export const categories = ['生活用品', '保養品', '清潔用品', '個人衛生', '食品飲料', '其他'];
+
+export function itemCategory(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name.length <= 24 && !['未分類', '全部分類'].includes(name) ? name : '';
 }
 
 export function parseBackup(data) {
@@ -102,6 +92,6 @@ export function parseBackup(data) {
           !['days', 'months'].includes(unit) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('更換提醒格式不符。');
       replacement = {start, next: instant(next), interval, unit, time, sent: sent === true};
     }
-    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, batches, replacement};
+    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), batches, replacement};
   });
 }
