@@ -1,0 +1,21 @@
+@import url('https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap');
+
+:root { background: #f4e7d5; }
+[hidden] { display: none !important; }
+body {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 7% 5%, #fffbef 0, transparent 55%),
+    repeating-linear-gradient(2deg, #aa744908 0 1px, transparent 1px 12px),
+    #f4e7d5;
+}
+h1, h2, summary, button { font-family: "LXGW WenKai TC", "Kaiti TC", "DFKai-SB", serif; }
+header img { width: clamp(74px, 24vw, 112px); }
+h2 { margin-top: 0; }
+article section { background: #f9f0e2; }
+.reminderEditor { border-top: 1px dashed #c4ab94; padding: 10px 0; }
+.reminderEditor .actions { align-items: end; margin-bottom: 8px; }
+.reminderEditor .actions label { margin: 0; flex: 1 1 110px; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #586748; outline-offset: 3px; }
+button:disabled { opacity: .64; cursor: wait; }
+textarea { box-sizing: border-box; width: 100%; font: inherit; }
+@media (max-width: 500px) { main { padding: 16px; } h1 { font-size: 2.05rem; } }
