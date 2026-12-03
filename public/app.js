@@ -64,6 +64,24 @@ function update(id, callback) {
   });
 }
 
+async function acknowledgeReminder(itemId, batchId, reminderId, control) {
+  const account = uid;
+  const markDone = item => {
+    const reminder = item?.batches.find(batch => batch.id === batchId)?.reminders.find(entry => entry.id === reminderId);
+    if (reminder) reminder.done = true;
+  };
+  control.disabled = true;
+  control.textContent = '確認中…';
+  if (await update(itemId, markDone)) {
+    if (uid !== account) return;
+    markDone(items.find(item => item.id === itemId));
+    refresh();
+    return;
+  }
+  control.disabled = false;
+  control.textContent = '確認';
+}
+
 function node(tag, text) {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
@@ -135,10 +153,7 @@ function render() {
       for (const reminder of batch.reminders) {
         if (batch.quantity && !reminder.done && Date.parse(reminder.at) <= now) {
           due.append(node('p', item.title + '｜效期提醒 ' + new Date(reminder.at).toLocaleString('zh-TW')),
-            button('確認', () => update(item.id, record => {
-              const current = record.batches.find(entry => entry.id === batch.id)?.reminders.find(r => r.id === reminder.id);
-              if (current) current.done = true;
-            })));
+            button('確認', event => acknowledgeReminder(item.id, batch.id, reminder.id, event.currentTarget)));
         }
       }
     }
