@@ -466,12 +466,17 @@ function mountReminders(container, reminders = []) {
   days.value = '7';
   const daysLabel = node('label', '到期前幾天');
   daysLabel.append(days);
-  const time = node('input');
-  time.type = 'time';
+  const time = node('select');
+  time.setAttribute('aria-label', '快速提醒時間');
+  for (let minute = 0; minute < 24 * 60; minute += 5) {
+    const hours = String(Math.floor(minute / 60)).padStart(2, '0');
+    const minutes = String(minute % 60).padStart(2, '0');
+    const value = hours + ':' + minutes;
+    time.add(new Option(value, value));
+  }
   time.value = '09:00';
   const timeLabel = node('label', '快速提醒時間');
   timeLabel.append(time);
-  configureReminderTime(time);
   actions.append(button('新增自訂提醒', () => add('')), daysLabel, timeLabel,
     button('加入到期前提醒', () => {
       const expiry = container.closest('form').elements.expiry.value;
