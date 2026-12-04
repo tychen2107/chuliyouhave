@@ -1,4 +1,4 @@
-const cacheName = 'chuliyou-release-18';
+const cacheName = 'chuliyou-release-20';
 const ocrCache = 'chuliyou-ocr-v5-assets';
 const ocrAssets = new Set(['paddle-ocr-v5.js', 'PP-OCRv5_mobile_det.tar', 'PP-OCRv5_mobile_rec.tar',
   'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']);

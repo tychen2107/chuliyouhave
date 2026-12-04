@@ -355,12 +355,29 @@ function render() {
   if (![...list.children].some(card => !card.hidden)) list.append(node('p', query || selectedCategory ? '找不到符合的備品。' : '還沒有備品。掃條碼或新增第一項。'));
 }
 
+function alignReminderTime(value) {
+  const milliseconds = Date.parse(value);
+  return localInput(Math.ceil(milliseconds / 300000) * 300000);
+}
+function configureReminderTime(input, original = '') {
+  input.step = original && alignReminderTime(original) !== original ? 'any' : '300';
+  input.addEventListener('change', () => {
+    if (!input.value || input.type !== 'datetime-local' || input.value === original) return;
+    const aligned = alignReminderTime(input.value);
+    if (aligned !== input.value) {
+      input.value = aligned;
+    }
+    input.step = '300';
+  });
+}
+
 function inputDialog(id, title, fields, submit) {
   const dialog = node('dialog');
   dialog.id = id;
   const form = node('form');
   form.append(node('h2', title));
   form.insertAdjacentHTML('beforeend', fields);
+  for (const input of form.querySelectorAll('input[type=time],input[type=datetime-local]')) configureReminderTime(input);
   const submitButton = node('button', '儲存');
   submitButton.className = 'primary';
   form.append(submitButton, button('取消', () => dialog.close()));
@@ -408,14 +425,36 @@ function mountReminders(container, reminders = []) {
   container.replaceChildren();
   const add = value => {
     const row = node('div');
-    const label = node('label', '提醒日期與時間');
+    row.className = 'reminder-slot';
+    const date = node('input');
+    date.type = 'date';
+    date.value = value.slice(0,10);
+    date.required = true;
+    const hour = node('select');
+    const minute = node('select');
     const input = node('input');
-    input.type = 'datetime-local';
+    input.type = 'hidden';
     input.name = 'reminder';
-    input.value = value;
-    input.required = true;
-    label.append(input);
-    row.append(label, button('移除這筆提醒', () => row.remove()));
+    const digits = number => String(number).padStart(2,'0');
+    for (let h=0; h<24; h++) hour.add(new Option(digits(h),digits(h)));
+    const savedMinute = value.slice(14,16);
+    if (savedMinute && Number(savedMinute) % 5) {
+      minute.add(new Option(savedMinute, savedMinute));
+    }
+    for (let m=0; m<60; m+=5) minute.add(new Option(digits(m),digits(m)));
+    hour.value = value.slice(11,13) || '09';
+    minute.value = savedMinute || '00';
+    function sync() {
+      input.value = date.value ? date.value + 'T' + hour.value + ':' + minute.value : '';
+    }
+    date.oninput = hour.onchange = minute.onchange = sync;
+    sync();
+    for (const [title,control] of [['提醒日期',date],['時',hour],['分',minute]]) {
+      const label = node('label',title);
+      label.append(control);
+      row.append(label);
+    }
+    row.append(input,button('移除這筆提醒', () => row.remove()));
     container.insertBefore(row, actions);
   };
   const actions = node('div');
@@ -432,10 +471,11 @@ function mountReminders(container, reminders = []) {
   time.value = '09:00';
   const timeLabel = node('label', '快速提醒時間');
   timeLabel.append(time);
+  configureReminderTime(time);
   actions.append(button('新增自訂提醒', () => add('')), daysLabel, timeLabel,
     button('加入到期前提醒', () => {
       const expiry = container.closest('form').elements.expiry.value;
-      if (!expiry || !days.value || !days.checkValidity() || !time.value) return alert('請填效期、有效天數與時間。');
+      if (!expiry || !days.value || !days.checkValidity() || !time.value || !time.checkValidity()) return alert('請填效期、有效天數，時間請選整 5 分鐘，例如 09:00 或 09:05。');
       add(offsetDate(expiry, -Number(days.value)) + 'T' + time.value);
     }));
   container.append(actions);
@@ -445,7 +485,10 @@ function mountReminders(container, reminders = []) {
 function makeBatch(data, original) {
   const previous = new Map(original?.reminders.filter(r => !r.done).map(r => [r.at, r]));
   // Keep multiple configured times but coalesce exact duplicates.
-  const times = [...new Set(data.getAll('reminder').map(instant))];
+  const times = [...new Set(data.getAll('reminder').map(value => {
+    const time = instant(value);
+    return previous.has(time) ? time : instant(alignReminderTime(value));
+  }))];
   return {
     id: original?.id || crypto.randomUUID(), quantity: Number(data.get('quantity')), expiry: data.get('expiry') || '',
     reminders: times.map(at => previous.get(at) || {id: crypto.randomUUID(), at, done: false, sent: false})
