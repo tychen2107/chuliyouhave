@@ -32,12 +32,13 @@ details[open] .stock-count::after{content:' ⌄'}
 </details>
 <div class="actions" id="signedIn" hidden><button id="legacy" hidden>匯入這台裝置的舊資料</button><button id="push">啟用這台裝置的推播</button><button id="logout">登出</button></div>
 </details>
+<details id="backupPanel"><summary>資料備份</summary><p>備份包含分類、商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
 <p id="status" role="status"></p>
 <section id="reminders"><h2>提醒事項</h2><div id="tiles"></div><div id="due" hidden></div></section>
 <div class="inventory-heading"><h2>庫存</h2><div role="group" aria-label="庫存檢視"><button id="gridView" type="button">格子</button><button id="listView" type="button">清單</button></div></div>
 <div class="inventory-filters"><input id="search" type="search" aria-label="搜尋備品" placeholder="品名或條碼"><select id="categoryFilter" aria-label="分類"><option value="">全部分類</option></select></div>
 <div id="inventory"></div>
-<details><summary>資料備份</summary><p>備份包含分類、商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
+
 </main><footer class="quick-actions"><button id="scan">掃條碼</button><button class="primary" id="add">＋ 新增備品</button></footer>
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
 <p id="scanResult" role="status"></p>
@@ -48,7 +49,7 @@ details[open] .stock-count::after{content:' ⌄'}
 <input type="file" id="capturePhoto" accept="image/*" capture="environment" hidden>
 </div>
 <label>商品封面（從相簿選擇）<input name="photo" type="file" accept="image/*"></label>
-<div class="actions"><button type="button" id="takeCover">拍攝商品外觀</button></div>
+<div class="actions"><button type="button" id="takeCover">拍攝商品外觀</button><button type="button" id="openCrop" hidden>裁切封面</button></div><img id="coverSample" alt="封面縮圖預覽" hidden>
 <input type="file" id="captureCover" accept="image/*" capture="environment" hidden>
 <label id="removeCover" hidden><span>移除目前封面</span><input name="removePhoto" type="checkbox"></label>
 <label>品名<input name="title" required maxlength="120"></label>
@@ -56,12 +57,19 @@ details[open] .stock-count::after{content:' ⌄'}
 <label>分類<select name="category"><option value="">未分類</option></select></label>
 <label id="customCategoryField" hidden>自訂分類名稱<input name="customCategory" maxlength="24" disabled></label>
 <label id="toneField" hidden>分類底色<select name="categoryTone"></select></label>
-<label>無照片時的圖示<select name="icon"></select></label>
+<label>無照片時的圖示<select name="icon"></select></label><div class="icon-sample"><img id="iconSample" alt=""><small id="iconSampleName"></small></div>
 <label>補貨門檻<input name="refillAt" type="number" min="0" max="99999" placeholder="留空則不顯示補貨提醒"></label>
 <label>規格<input name="spec" maxlength="500"></label>
 <label id="stockMode"><span>僅記錄數量（不通知）</span><input name="stockOnly" type="checkbox"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><div id="initialReminders"><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div></div>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>
 </form></dialog>
+<dialog id="cropCover"><h2>裁切商品封面</h2>
+<div class="actions crop-tools" role="group" aria-label="封面工具"><button type="button" id="cropMove" aria-pressed="true">移動照片</button><button type="button" id="cropErase" aria-pressed="false">去背筆</button><button type="button" id="cropUndo" disabled>復原一筆</button></div>
+<p id="cropHint" role="status">拖曳照片來調整位置，下方可以放大。</p>
+<label id="cropBrushField" hidden>筆刷大小<input id="cropBrush" type="range" min="8" max="80" value="28"></label>
+<canvas id="cropFrame" width="320" height="320" tabindex="0" aria-label="方形裁切預覽，可用方向鍵移動"></canvas>
+<label>縮放<input id="cropZoom" type="range" min="1" max="3" step=".01" value="1"></label>
+<div class="actions"><button type="button" id="applyCrop" class="primary">使用裁切</button><button type="button" data-close>取消</button></div></dialog>
 <dialog id="camera"><h2>掃條碼</h2><video autoplay playsinline muted></video><p id="cameraStatus" role="status"></p><form id="barcodeForm"><label>條碼號碼<input name="barcode" inputmode="numeric" pattern="[0-9]{8,14}" required></label><div class="actions"><button class="primary">查找</button><button type="button" data-close>取消</button></div></form></dialog>
 <script defer src="./vendor/zxing.js"></script><script type="module" src="./app.js"></script></html>

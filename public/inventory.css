@@ -38,3 +38,34 @@ header p{font-size:.86rem;margin:.25em 0}
 .quick-actions{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,638px);box-sizing:border-box;background:#fffdf8;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid #e4ebdf}
 .quick-actions button,dialog{border-radius:18px}
 dialog,#editor,.photo-entry{background:#fffdf8}
+
+#backupPanel{margin:4px 0 9px;padding:6px 10px;border-bottom:1px solid #e7eadf;font-size:.88rem}
+.stock-summary .category-art{object-fit:contain;padding:3px;box-sizing:border-box}
+.grid-view .stock-card:not(:has(details[open])) .category-art{padding:5px}
+
+.icon-sample{display:flex;align-items:center;gap:9px;margin:-4px 0 10px}
+.icon-sample img{height:46px;width:46px;object-fit:contain;border-radius:9px}
+.stock-summary .category-art{object-fit:contain;mix-blend-mode:multiply}
+
+.grid-view .stock-card:not(:has(details[open])) .stock-summary {
+  display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 8px;align-content:center;
+}
+.grid-view .stock-card:not(:has(details[open])) .thumb {
+  grid-row:span 2;width:56px;height:56px;border-radius:12px;margin:0;
+}
+.grid-view .stock-card:not(:has(details[open])) .category-art {padding:0;object-fit:contain}
+.grid-view .stock-card:not(:has(details[open])) .stock-summary strong {font-size:.88rem}
+.grid-view .stock-card:not(:has(details[open])) .stock-summary small {font-size:.69rem}
+.grid-view .stock-card:not(:has(details[open])) .stock-count {align-self:end}
+
+#cropFrame{display:block;width:min(100%,320px);height:auto;aspect-ratio:1;margin:auto;border-radius:15px;touch-action:none;cursor:grab;background:#eee}
+#cropFrame:active{cursor:grabbing}
+#coverSample{display:block;width:56px;height:56px;object-fit:cover;border-radius:12px;margin-top:8px}
+#coverSample[hidden],#openCrop[hidden]{display:none}
+
+#cropFrame{background:repeating-conic-gradient(#e6eae3 0% 25%,#fff 0% 50%) 0 0/18px 18px}
+#cropFrame.erasing{cursor:crosshair}
+.crop-tools button{font-size:.84rem}
+.crop-tools [aria-pressed=true]{background:#496849;color:#fff;border-color:#496849}
+#cropHint{font-size:.86rem}
+#coverSample{background:repeating-conic-gradient(#e6eae3 0% 25%,#fff 0% 50%) 0 0/12px 12px}

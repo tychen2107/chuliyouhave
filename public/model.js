@@ -90,7 +90,7 @@ export function parseBackup(data) {
     if (!item || !validId(item.id) || ids.has(item.id) || ![item.title, item.spec, item.code, item.photo].every(isText) ||
         !item.title.trim() || item.title.length > 120 || item.spec.length > 500 ||
         (item.code && (!/^\d{8,14}$/.test(item.code) || codes.has(barcodeKey(item.code)))) ||
-        (item.photo && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.photo)) || !Array.isArray(item.batches)) throw new Error('備品資料格式不符。');
+        (item.photo && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.photo)) || !Array.isArray(item.batches)) throw new Error('備品資料格式不符。');
     ids.add(item.id);
     if (item.code) codes.add(barcodeKey(item.code));
     const batchIds = new Set();
