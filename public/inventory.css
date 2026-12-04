@@ -69,3 +69,14 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 .crop-tools [aria-pressed=true]{background:#496849;color:#fff;border-color:#496849}
 #cropHint{font-size:.86rem}
 #coverSample{background:repeating-conic-gradient(#e6eae3 0% 25%,#fff 0% 50%) 0 0/12px 12px}
+
+/* Text-only inventory rows. */
+#inventory:not(.grid-view) .stock-summary {
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:8px;
+  min-height:45px;
+  box-sizing:border-box;
+  padding:8px 12px;
+}
+#inventory:not(.grid-view) .stock-summary .thumb {display:none}
+#inventory:not(.grid-view) .stock-card {margin:6px 0}
