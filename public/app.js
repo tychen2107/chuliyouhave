@@ -468,11 +468,9 @@ function mountReminders(container, reminders = []) {
   daysLabel.append(days);
   const time = node('select');
   time.setAttribute('aria-label', '快速提醒時間');
-  for (let minute = 0; minute < 24 * 60; minute += 5) {
-    const hours = String(Math.floor(minute / 60)).padStart(2, '0');
-    const minutes = String(minute % 60).padStart(2, '0');
-    const value = hours + ':' + minutes;
-    time.add(new Option(value, value));
+  for (let hour = 1; hour <= 24; hour++) {
+    const value = String(hour).padStart(2, '0') + ':00';
+    time.add(new Option(hour === 24 ? '24:00（次日 00:00）' : value, value));
   }
   time.value = '09:00';
   const timeLabel = node('label', '快速提醒時間');
@@ -481,7 +479,9 @@ function mountReminders(container, reminders = []) {
     button('加入到期前提醒', () => {
       const expiry = container.closest('form').elements.expiry.value;
       if (!expiry || !days.value || !days.checkValidity() || !time.value || !time.checkValidity()) return alert('請填效期、有效天數，時間請選整 5 分鐘，例如 09:00 或 09:05。');
-      add(offsetDate(expiry, -Number(days.value)) + 'T' + time.value);
+      const midnight = time.value === '24:00';
+      const day = offsetDate(expiry, -Number(days.value) + Number(midnight));
+      add(day + 'T' + (midnight ? '00:00' : time.value));
     }));
   container.append(actions);
   reminders.filter(r => !r.done).forEach(r => add(localInput(r.at)));
