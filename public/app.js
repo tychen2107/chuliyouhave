@@ -1,4 +1,4 @@
-import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey} from "./model.js";
+import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey, tones} from "./model.js";
 const $ = selector => document.querySelector(selector);
 const storageKey = 'chuliyou-inventory-v1';
 function legacyItems() {
@@ -10,7 +10,50 @@ function localItems() {
   try { return parseBackup(JSON.parse(localStorage.getItem(localKey))) ; }
   catch { return legacyItems(); }
 }
-let items = localItems();
+const demo = document.documentElement.dataset.preview === 'true';
+const localDemoKey = localKey + '-preview';
+let items = demo ? demoItems() : localItems();
+let reminderTab = '';
+let inventoryView = localStorage.getItem('chuliyou-view') === 'list' ? 'list' : 'grid';
+const iconGroups = {
+  衛生用品: [['紙捲','🧻'],['抽取式衛生紙','🗳️'],['濕紙巾','▣'],['衛生棉','🌷'],['棉花棒','☁️']],
+  盥洗用品: [['牙刷','🪥'],['牙膏','🦷'],['洗髮精','🧴'],['沐浴乳','🫧'],['香皂','🧼'],['蓮蓬頭濾芯','🚿'],['牙線盒','◈']],
+  保養品: [['乳液','🧴'],['精華滴管','💧'],['面霜罐','🫙'],['面膜','🌿'],['防曬','☀️']],
+  保健品: [['維他命瓶','🟠'],['膠囊','💊'],['益生菌','▧'],['發泡錠','🫧']],
+  清潔用品: [['洗碗精','🧴'],['噴瓶','💦'],['菜瓜布','🧽'],['洗衣精','🫧'],['垃圾袋','🛍️'],['洗衣膠囊','🫧'],['洗衣槽清潔劑','🧺'],['除濕盒','💧']],
+  廚房用品: [['廚房紙巾','🧻'],['保鮮膜','▰'],['夾鏈袋','▱']],
+  常溫食品: [['袋裝泡麵','🍜'],['杯麵','🥡'],['罐頭','🥫'],['米袋','🍚'],['零食包','🍪'],['醬料瓶','🫙']],
+  冷藏與冷凍食品: [['牛奶','🥛'],['雞蛋','🥚'],['優格','🥣'],['豆腐','◻'],['冷凍水餃','🥟'],['冷凍肉','🥩']],
+  家用雜物: [['電池','🔋'],['燈泡','💡'],['黏毛滾輪替芯','▰']],
+  寵物用品: [['貓砂袋','🐾'],['飼料袋','🦴'],['尿墊','▤']],
+  通用: [['收納盒','📦'],['補充包','🛍️'],['紙盒','📦'],['玻璃罐','🫙']]
+};
+const icons = new Map(Object.values(iconGroups).flat());
+const palette = ['#e8f1e4','#f8e8ee','#f0e8f8','#e8f0fa','#fff0dd','#f4eee2'];
+const defaultTones = {'生活用品':0,'個人衛生':0,'衛生用品':0,'保養品':1,'保健品':2,'清潔用品':3,'食品飲料':4,'常溫食品':4,'冷藏／冷凍食品':3};
+function toneFor(category) {
+  if (!category) return tones[5];
+  const explicit = items.find(item => item.category === category && tones.includes(item.categoryTone));
+  const hash = Array.from(category).reduce((sum, ch) => sum + ch.codePointAt(0), 0);
+  return explicit?.categoryTone || tones[Object.hasOwn(defaultTones, category) ? defaultTones[category] : hash % tones.length];
+}
+function demoItems() {
+  try { const saved = localStorage.getItem(localDemoKey); if (saved) return parseBackup(JSON.parse(saved)); } catch {}
+  return [
+    ['舒潔抽取衛生紙','生活用品','抽取式衛生紙',4,0,''],
+    ['純水濕紙巾','個人衛生','濕紙巾',2,0,7],
+    ['無香保濕乳液','保養品','乳液',1,1,''],
+    ['維他命 C','保健品','維他命瓶',2,0,3],
+    ['香菇雞湯麵','常溫食品','袋裝泡麵',3,0,''],
+    ['高麗菜水餃','冷藏／冷凍食品','冷凍水餃',2,0,12],
+    ['蓮蓬頭濾芯','生活用品','蓮蓬頭濾芯',2,0,'']
+  ].map(([title, category, icon, quantity, refillAt, expiry], index) => ({
+    id: crypto.randomUUID(), title, category, icon, refillAt, code:'', spec:'', photo:'',
+    batches:[{id:crypto.randomUUID(),quantity,expiry:expiry ? offsetDate(dateString(new Date()),expiry) : '',reminders:[]}],
+    replacement:index===6 ? {start:dateString(new Date()),next:new Date().toISOString(),interval:3,unit:'months',time:'09:00'} : null
+  }));
+}
+
 let cloud;
 let uid;
 let unwatch;
@@ -23,7 +66,7 @@ let scanning = false;
 
 function save(next) {
   try {
-    localStorage.setItem(localKey, JSON.stringify({version: 2, items: next}));
+    localStorage.setItem(demo ? localDemoKey : localKey, JSON.stringify({version: 2, items: next}));
   } catch {
     $('#status').textContent = '儲存失敗，請檢查瀏覽器剩餘空間。';
     return false;
@@ -104,6 +147,8 @@ function edit(item, code = '') {
   $('#recognitionStatus').textContent = '';
   categoryOptions(form.elements.category, itemCategory(item?.category), true);
   showCustomCategory();
+  form.elements.icon.value = icons.has(item?.icon) ? item.icon : "";
+  form.elements.refillAt.value = item?.refillAt ?? "";
   $('#editorTitle').textContent = item ? '編輯備品' : '新增備品';
   form.elements.namedItem('title').value = item?.title || '';
   form.elements.namedItem('code').value = item?.code || code;
@@ -137,29 +182,81 @@ function reminderLine(parent, label, date) {
   if (date) parent.append(node('p', label + new Date(date).toLocaleString('zh-TW')));
 }
 
+function setInventoryView(view) {
+  inventoryView = view;
+  localStorage.setItem('chuliyou-view', view);
+  $('#inventory').classList.toggle('grid-view', view === 'grid');
+  $('#gridView').setAttribute('aria-pressed', String(view === 'grid'));
+  $('#listView').setAttribute('aria-pressed', String(view === 'list'));
+}
+
+function renderReminders() {
+  const today = dateString(new Date());
+  const limit = offsetDate(today, 14);
+  const now = Date.now();
+  const groups = [
+    {label:'快到期', rows:[]}, {label:'要補貨', rows:[]}, {label:'該更換', rows:[]}
+  ];
+  for (const item of items) {
+    const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
+    if (item.refillAt != null && stock <= item.refillAt) groups[1].rows.push({item, note:'庫存 ' + stock});
+    if (item.stockOnly) continue;
+    for (const batch of item.batches.filter(batch => batch.quantity > 0)) {
+      const due = batch.reminders.filter(reminder => !reminder.done && Date.parse(reminder.at) <= now);
+      if ((batch.expiry && batch.expiry <= limit) || due.length) {
+        const note = batch.expiry ? (batch.expiry < today ? '已到期 ' : '效期 ') + batch.expiry : '效期提醒';
+        groups[0].rows.push({item,note,sort:batch.expiry || due[0].at,
+          actions:due.map(reminder => button('確認', event => acknowledgeReminder(item.id,batch.id,reminder.id,event.currentTarget)))});
+      }
+    }
+    if (item.replacement && Date.parse(item.replacement.next) <= now)
+      groups[2].rows.push({item,note:'該更換了',actions:[
+        button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item))]});
+  }
+  groups[0].rows.sort((a,b) => a.sort.localeCompare(b.sort));
+  const due = $('#due');
+  due.replaceChildren();
+  $('#tiles').replaceChildren();
+  for (const {label, rows} of groups) {
+    const tile = button('', () => {
+      reminderTab = reminderTab === label ? '' : label;
+      renderReminders();
+      [...$('#tiles').children].find(child => child.dataset.label === label)?.focus();
+    });
+    tile.dataset.label = label;
+    tile.setAttribute('aria-expanded', String(reminderTab === label));
+    tile.setAttribute('aria-controls', 'due');
+    tile.append(node('b', rows.length), node('span', label));
+    $('#tiles').append(tile);
+    if (reminderTab !== label) continue;
+    if (!rows.length) due.append(node('p','目前沒有這類提醒。'));
+    for (const {item,note,actions} of rows) {
+      const row = node('div');
+      row.className = 'reminder-row';
+      row.append(button(item.title, () => {
+        $('#search').value = '';
+        $('#categoryFilter').value = '';
+        render();
+        const card = document.getElementById('item-' + item.id);
+        card.querySelector('details').open = true;
+        card.scrollIntoView({block:'center'});
+      }),node('small', note), ...(actions || []));
+      due.append(row);
+    }
+  }
+  due.hidden = !reminderTab;
+}
+
 function render() {
   const list = $('#inventory');
-  const due = $('#due');
   const expanded = new Set([...list.querySelectorAll('.stock-card details[open]')].map(details => details.parentElement.id));
   list.replaceChildren();
-  due.replaceChildren();
-  const now = Date.now();
+  renderReminders();
   const query = $('#search').value.trim().toLowerCase();
   const filter = $('#categoryFilter');
   categoryOptions(filter, filter.value);
   const selectedCategory = filter.value;
   for (const item of items) {
-    for (const batch of item.stockOnly ? [] : item.batches) {
-      for (const reminder of batch.reminders) {
-        if (batch.quantity && !reminder.done && Date.parse(reminder.at) <= now) {
-          due.append(node('p', item.title + '｜效期提醒 ' + new Date(reminder.at).toLocaleString('zh-TW')),
-            button('確認', event => acknowledgeReminder(item.id, batch.id, reminder.id, event.currentTarget)));
-        }
-      }
-    }
-    if (!item.stockOnly && item.replacement && Date.parse(item.replacement.next) <= now) {
-      due.append(node('p', item.title + '｜該更換了'), button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item)));
-    }
     const category = itemCategory(item.category);
     const matches = (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
       (item.title.toLowerCase().includes(query) || item.code.includes(query));
@@ -178,9 +275,10 @@ function render() {
       thumb.alt = '';
       thumb.loading = 'lazy';
     } else {
-      thumb.hidden = true;
-      summary.style.gridTemplateColumns = 'minmax(0,1fr) auto';
+      thumb.textContent = icons.get(item.icon) || icons.get('收納盒');
+      thumb.setAttribute('aria-hidden','true');
     }
+    thumb.style.setProperty('--item-tone',palette[tones.indexOf(toneFor(category))]);
     const description = node('span');
     description.append(node('strong', item.title), node('small', category || '未分類'));
     const count = node('span', '庫存 ' + stock);
@@ -236,7 +334,6 @@ function render() {
     card.hidden = !matches;
     list.append(card);
   }
-  due.hidden = !due.childElementCount;
   if (![...list.children].some(card => !card.hidden)) list.append(node('p', query || selectedCategory ? '找不到符合的備品。' : '還沒有備品。掃條碼或新增第一項。'));
 }
 
@@ -412,7 +509,10 @@ $('#form').onsubmit = async event => {
     const stockOnly = data.has('stockOnly');
     const saved = await change(id, existing => {
       if (current && !existing) throw new Error('備品已在其他裝置移除。');
-      return {id, title, code, category, stockOnly, spec: data.get('spec').trim(),
+      const icon = icons.has(data.get('icon')) ? data.get('icon') : '';
+      const categoryTone = category ? (choice === 'new' && tones.includes(data.get('categoryTone')) ? data.get('categoryTone') : toneFor(category)) : '';
+      const refillAt = data.get('refillAt') === '' ? null : Number(data.get('refillAt'));
+      return {id, title, code, category, stockOnly, icon, categoryTone, refillAt, spec: data.get('spec').trim(),
         photo: photo || (data.has('removePhoto') ? '' : existing?.photo || ''),
         batches: existing?.batches || [batch], replacement: existing?.replacement || null};
     });
@@ -500,9 +600,24 @@ function showCustomCategory() {
   const form = $('#form');
   const active = form.elements.category.value === 'new';
   $('#customCategoryField').hidden = !active;
+  $('#toneField').hidden = !active;
+  form.elements.categoryTone.disabled = !active;
   form.elements.customCategory.disabled = !active;
   form.elements.customCategory.required = active;
 }
+const iconPicker = $('#form').elements.icon;
+iconPicker.add(new Option('使用通用收納盒', ''));
+for (const [label, options] of Object.entries(iconGroups)) {
+  const group = node('optgroup');
+  group.label = label;
+  for (const [name, symbol] of options) group.append(new Option(symbol + ' ' + name, name));
+  iconPicker.append(group);
+}
+const tonePicker = $('#form').elements.categoryTone;
+tonePicker.add(new Option('自動配色', ''));
+for (const tone of tones) tonePicker.add(new Option(tone, tone));
+$('#gridView').onclick = () => setInventoryView('grid');
+$('#listView').onclick = () => setInventoryView('list');
 $('#form').elements.category.onchange = showCustomCategory;
 $('#categoryFilter').onchange = render;
 $('#search').oninput = render;
@@ -546,9 +661,10 @@ function refresh() {
 }
 
 $('#editor').addEventListener('close', refresh);
+setInventoryView(inventoryView);
 render();
 setInterval(refresh, 60000);
-const registration = 'serviceWorker' in navigator ? navigator.serviceWorker.register('./sw.js') : null;
+const registration = !demo && 'serviceWorker' in navigator ? navigator.serviceWorker.register('./sw.js') : null;
 registration?.catch(() => { $('#status').textContent = '安裝元件載入失敗，請重新整理。'; });
 
 let nativeDetector;
@@ -607,7 +723,12 @@ $('#readPhoto').onclick = async event => {
   const previousEdit = editing;
   const current = () => editor.open && photoPicker.files[0] === photo && editing === previousEdit;
   control.disabled = true;
-  status.textContent = '正在辨識。第一次會下載辨識元件，請保持網路連線。';
+  status.textContent = '正在辨識照片…';
+  if (demo) {
+    status.textContent = '這是版面預覽，部署後可使用照片辨識。';
+    control.disabled = false;
+    return;
+  }
   try {
     const {recognizePhoto} = await import('./paddle-ocr-v5.js');
     const result = recognizedFields(await recognizePhoto(photo));
@@ -725,7 +846,10 @@ $('#push').onclick = () => authAction(async () => {
 
 $('#legacy').onclick = () => mergeBackup(localItems());
 
-import('./cloud.js').then(module => {
+if (demo) {
+  authStatus.textContent = '版面預覽，使用示範庫存。';
+  $('#signIn').hidden = true;
+} else import('./cloud.js').then(module => {
   cloud = module;
   cloud.watchAuth(user => {
     unwatch?.();

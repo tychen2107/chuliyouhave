@@ -52,7 +52,7 @@ export function pushQueue(item, before) {
 
 export const barcodeKey = value => /^0\d{12}$/.test(value) ? value.slice(1) : value;
 
-export const categories = ['生活用品', '保養品', '清潔用品', '個人衛生', '食品飲料', '其他'];
+export const categories = ['生活用品', '保養品', '清潔用品', '個人衛生', '食品飲料', '保健品', '常溫食品', '冷藏／冷凍食品', '其他'];
 
 export function itemCategory(value) {
   const name = typeof value === 'string' ? value.trim() : '';
@@ -111,6 +111,8 @@ export function parseBackup(data) {
           !['days', 'months'].includes(unit) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('更換提醒格式不符。');
       replacement = {start, next: instant(next), interval, unit, time, sent: sent === true};
     }
-    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), stockOnly: item.stockOnly === true, batches, replacement};
+    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), stockOnly: item.stockOnly === true, icon: typeof item.icon === 'string' ? item.icon.slice(0, 24) : '', categoryTone: tones.includes(item.categoryTone) ? item.categoryTone : '', refillAt: Number.isInteger(item.refillAt) && item.refillAt >= 0 && item.refillAt <= 99999 ? item.refillAt : null, batches, replacement};
   });
 }
+
+export const tones = ['鼠尾草綠', '淡粉', '淡紫', '霧藍', '奶杏', '米白'];

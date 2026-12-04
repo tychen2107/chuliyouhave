@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#6e4733"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./theme.css"><title>厝裡有</title>
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fffdf8"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./theme.css"><title>厝裡有</title>
 <style>
 :root{color:#422e23;background:#f7eee1;font:17px system-ui,sans-serif}body{margin:0}main{max-width:700px;padding:24px;margin:auto}header{display:flex;align-items:center;gap:18px;margin-bottom:26px}header img{width:85px;border-radius:20px}h1{margin:0;font:700 2.4rem "LXGW WenKai TC",serif;letter-spacing:.08em}p{margin:.65em 0}button,input,select{font:inherit;color:inherit;border:1px solid #c4ab94;border-radius:10px;padding:.65em;background:#fffaf1}button{cursor:pointer}button.primary{background:#485b38;color:white;border-color:#485b38}input:not([type=file]):not([type=checkbox]){width:100%;box-sizing:border-box}label{display:grid;gap:5px;margin:12px 0}section,article{background:#fffaf1;border:1px solid #e1ccb5;border-radius:16px;padding:16px;margin:12px 0}article img{max-width:100%;max-height:140px;border-radius:10px}.actions{display:flex;flex-wrap:wrap;gap:8px}dialog{width:min(450px,85vw);border:1px solid #c4ab94;border-radius:16px;color:inherit;background:#fffaf1}dialog::backdrop{background:#38281e88}video{width:100%}small{font-size:.85rem}details{margin:12px 0}
 .photo-entry{margin:0 0 16px;padding:14px;border:1px solid #ddc8ae;border-radius:14px;background:#f6eddf}
@@ -21,9 +21,9 @@ details[open] .stock-count::after{content:' ⌄'}
 .stock-detail .actions{margin:8px 0}
 #stockMode{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #stockMode input{margin:0}
-</style>
+</style><link rel="stylesheet" href="./inventory.css">
 <main><header><img src="./icon-192.png" alt="裝著日用品的茄芷袋"><div><h1>厝裡有</h1><p>家裡還有多少，打開就知道。</p></div></header>
-<section id="account">
+<details id="account"><summary>帳號與推播</summary>
 <p id="accountStatus" role="status">正在連線至帳號服務…</p>
 <details id="signIn"><summary>登入或建立帳號</summary>
 <form id="authForm"><label>Email<input name="email" type="email" required autocomplete="username"></label>
@@ -31,14 +31,14 @@ details[open] .stock-count::after{content:' ⌄'}
 <div class="actions"><button class="primary" name="operation" value="login">登入</button><button name="operation" value="register">註冊</button><button name="operation" value="reset">重設密碼</button><button type="button" id="google">使用 Google 登入</button></div></form>
 </details>
 <div class="actions" id="signedIn" hidden><button id="legacy" hidden>匯入這台裝置的舊資料</button><button id="push">啟用這台裝置的推播</button><button id="logout">登出</button></div>
-</section>
-<div class="actions"><button class="primary" id="scan">掃條碼</button><button id="add">新增備品</button></div>
+</details>
 <p id="status" role="status"></p>
-<label>搜尋備品<input id="search" type="search" placeholder="品名或條碼"></label>
-<label>分類<select id="categoryFilter"><option value="">全部分類</option></select></label>
-<section id="due" hidden></section><div id="inventory"></div>
+<section id="reminders"><h2>提醒事項</h2><div id="tiles"></div><div id="due" hidden></div></section>
+<div class="inventory-heading"><h2>庫存</h2><div role="group" aria-label="庫存檢視"><button id="gridView" type="button">格子</button><button id="listView" type="button">清單</button></div></div>
+<div class="inventory-filters"><input id="search" type="search" aria-label="搜尋備品" placeholder="品名或條碼"><select id="categoryFilter" aria-label="分類"><option value="">全部分類</option></select></div>
+<div id="inventory"></div>
 <details><summary>資料備份</summary><p>備份包含分類、商品照片與提醒。匯入會略過已存在的備品。</p><div class="actions"><button id="export">匯出備份</button><button id="import">匯入備份</button></div><input id="backup" type="file" accept=".json,application/json" hidden></details>
-</main>
+</main><footer class="quick-actions"><button id="scan">掃條碼</button><button class="primary" id="add">＋ 新增備品</button></footer>
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
 <p id="scanResult" role="status"></p>
 <div class="photo-entry">
@@ -55,6 +55,9 @@ details[open] .stock-count::after{content:' ⌄'}
 <label>條碼<input name="code" inputmode="numeric" pattern="[0-9]{8,14}"></label>
 <label>分類<select name="category"><option value="">未分類</option></select></label>
 <label id="customCategoryField" hidden>自訂分類名稱<input name="customCategory" maxlength="24" disabled></label>
+<label id="toneField" hidden>分類底色<select name="categoryTone"></select></label>
+<label>無照片時的圖示<select name="icon"></select></label>
+<label>補貨門檻<input name="refillAt" type="number" min="0" max="99999" placeholder="留空則不顯示補貨提醒"></label>
 <label>規格<input name="spec" maxlength="500"></label>
 <label id="stockMode"><span>僅記錄數量（不通知）</span><input name="stockOnly" type="checkbox"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><div id="initialReminders"><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div></div>
