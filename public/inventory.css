@@ -83,3 +83,6 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 
 .reminder-slot{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .reminder-slot label{margin:0}
+
+.inventory-sort{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 0 10px;font-size:.85rem}
+.inventory-sort select{font-size:inherit;padding:5px 8px}

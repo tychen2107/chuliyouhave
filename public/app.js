@@ -263,6 +263,24 @@ function renderReminders() {
   due.hidden = !reminderTab;
 }
 
+function sortedInventory() {
+  const stockFirst = $('#inventorySort').value === 'stock';
+  return items.map(item => {
+    let stock = 0;
+    let expiry = '';
+    for (const batch of item.batches) {
+      stock += batch.quantity;
+      if (batch.quantity > 0 && batch.expiry && (!expiry || batch.expiry < expiry)) expiry = batch.expiry;
+    }
+    return {item, stock, expiry};
+  }).sort((a, b) => {
+    const byExpiry = (a.expiry || '9999-99-99').localeCompare(b.expiry || '9999-99-99');
+    const byStock = a.stock - b.stock;
+    return (stockFirst ? byStock || byExpiry : byExpiry || byStock) ||
+      a.item.title.localeCompare(b.item.title, 'zh-Hant') || a.item.id.localeCompare(b.item.id);
+  });
+}
+
 function render() {
   const list = $('#inventory');
   const expanded = new Set([...list.querySelectorAll('.stock-card details[open]')].map(details => details.parentElement.id));
@@ -272,14 +290,13 @@ function render() {
   const filter = $('#categoryFilter');
   categoryOptions(filter, filter.value);
   const selectedCategory = filter.value;
-  for (const item of items) {
+  for (const {item, stock} of sortedInventory()) {
     const category = itemCategory(item.category);
     const matches = (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
       (item.title.toLowerCase().includes(query) || item.code.includes(query));
     const card = node('article');
     card.id = 'item-' + item.id;
     card.className = 'stock-card';
-    const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
     const details = node('details');
     details.open = expanded.has(card.id);
     const summary = node('summary');
@@ -702,6 +719,13 @@ tonePicker.add(new Option('自動配色', ''));
 for (const tone of tones) tonePicker.add(new Option(tone, tone));
 $('#gridView').onclick = () => setInventoryView('grid');
 $('#listView').onclick = () => setInventoryView('list');
+const inventorySort = $('#inventorySort');
+inventorySort.value = localStorage.getItem('chuliyou-sort') === 'stock' ? 'stock' : 'expiry';
+inventorySort.onchange = () => {
+  localStorage.setItem('chuliyou-sort', inventorySort.value);
+  render();
+};
+
 $('#form').elements.category.onchange = () => { showCustomCategory(); refreshIconPreview(); };
 $('#categoryFilter').onchange = render;
 $('#search').oninput = render;
