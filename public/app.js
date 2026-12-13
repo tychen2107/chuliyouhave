@@ -1,4 +1,4 @@
-import {dateString, offsetDate, nextDate, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey, tones} from "./model.js";
+import {dateString, offsetDate, nextDate, replacementDueAt, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey, tones} from "./model.js";
 const $ = selector => document.querySelector(selector);
 const storageKey = 'chuliyou-inventory-v1';
 function legacyItems() {
@@ -211,7 +211,7 @@ function renderReminders() {
   const limit = offsetDate(today, 14);
   const now = Date.now();
   const groups = [
-    {label:'快到期', rows:[]}, {label:'要補貨', rows:[]}, {label:'該更換', rows:[]}
+    {label:'快到期', rows:[]}, {label:'要補貨', rows:[]}, {label:'待更換', rows:[]}
   ];
   for (const item of items) {
     const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
@@ -225,11 +225,13 @@ function renderReminders() {
           actions:due.map(reminder => button('確認', event => acknowledgeReminder(item.id,batch.id,reminder.id,event.currentTarget)))});
       }
     }
-    if (item.replacement && Date.parse(item.replacement.next) <= now)
-      groups[2].rows.push({item,note:'該更換了',actions:[
+    const replacementAt = replacementDueAt(item.replacement);
+    if (replacementAt <= now)
+      groups[2].rows.push({item,note:'待更換 · ' + dateString(new Date(replacementAt)), sort:replacementAt,actions:[
         button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item))]});
   }
   groups[0].rows.sort((a,b) => a.sort.localeCompare(b.sort));
+  groups[2].rows.sort((a,b) => a.sort - b.sort);
   const due = $('#due');
   due.replaceChildren();
   $('#tiles').replaceChildren();
@@ -316,6 +318,7 @@ function render() {
     thumb.style.setProperty('--item-tone',palette[tones.indexOf(toneFor(category))]);
     const description = node('span');
     description.append(node('strong', item.title), node('small', category || '未分類'));
+    if (!item.stockOnly && replacementDueAt(item.replacement) <= Date.now()) description.append(node('small','待更換'));
     const count = node('span', '庫存 ' + stock);
     count.className = 'stock-count';
     summary.append(thumb, description, count);
@@ -342,7 +345,11 @@ function render() {
         })));
         detail.append(row);
       }
-      reminderLine(detail, '下次更換提醒 ', item.replacement?.next);
+      if (item.replacement) {
+        const schedule = replacementDueAt(item.replacement);
+        if (Number.isFinite(schedule)) reminderLine(detail, schedule <= Date.now() ? '待更換（原定） ' : '預計更換 ', schedule);
+        if (Date.parse(item.replacement.next) > schedule) reminderLine(detail, '再次提醒 ', item.replacement.next);
+      }
       detail.append(button('設定更換提醒', () => $('#replace-' + item.id).showModal()));
       if (item.replacement) detail.append(button('已更換', () => renew(item)), button('稍後更換', () => $('#later-' + item.id).showModal()),
         button('取消更換提醒', () => { if (confirm('取消這項更換提醒？')) update(item.id, record => { record.replacement = null; }); }));
@@ -356,12 +363,16 @@ function render() {
       }),
       inputDialog('replace-' + item.id, '設定更換提醒', '<label>開始使用日<input name="start" type="date" required></label><label>間隔<input name="interval" type="number" min="1" max="3650" required value="3"></label><label>單位<select name="unit"><option value="months">月</option><option value="days">天</option></select></label><label>提醒時間<input name="time" type="time" value="09:00" required></label>', data =>
         update(item.id, record => {
+          const previousDue = replacementDueAt(record.replacement);
           record.replacement = {start: data.get('start'), interval: Number(data.get('interval')), unit: data.get('unit'), time: data.get('time')};
           record.replacement.next = nextDate(record.replacement);
+          if (previousDue <= Date.now()) record.replacement.dueAt = new Date(previousDue).toISOString();
         })),
-      inputDialog('later-' + item.id, '稍後更換', '<label>再次提醒時間<input name="next" type="datetime-local" required></label>', data => {
+      inputDialog('later-' + item.id, '稍後更換', '<p>只延後推播，不會移出「待更換」。實際換好後請按「已更換」。</p><label>再次提醒時間<input name="next" type="datetime-local" required></label>', data => {
         if (Date.parse(data.get('next')) <= Date.now()) { alert('請設定未來的時間。'); return false; }
         return update(item.id, record => { if (!record.replacement) throw new Error('這項更換提醒已取消。');
+          if (record.replacement.next !== item.replacement?.next) throw new Error('更換提醒已更新，請重新開啟。');
+          record.replacement.dueAt = new Date(replacementDueAt(record.replacement)).toISOString();
           record.replacement.next = instant(data.get('next'));
           record.replacement.sent = false; });
       })
@@ -418,6 +429,7 @@ function renew(item) {
     data => update(item.id, record => {
       if (!record.replacement || record.replacement.next !== item.replacement.next) throw new Error('更換紀錄已更新，請重新確認。');
       record.replacement.start = data.get('actual');
+      delete record.replacement.dueAt;
       record.replacement.sent = false;
       record.replacement.next = nextDate(record.replacement);
       if (data.has('takeStock')) {

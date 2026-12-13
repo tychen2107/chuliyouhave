@@ -26,6 +26,18 @@ export function nextDate(replacement) {
   return instant(offsetDate(replacement.start, replacement.interval, replacement.unit) + 'T' + replacement.time);
 }
 
+// The optional original due time is stable even when the next push is snoozed.
+export function replacementDueAt(replacement) {
+  if (!replacement) return Infinity;
+  const stored = Date.parse(replacement.dueAt);
+  if (Number.isFinite(stored)) return stored;
+  const next = Date.parse(replacement.next);
+  if (!Number.isFinite(next)) return Infinity;
+  // Older versions stored the snoozed time in next; recover the original cycle when possible.
+  try { return Math.min(next, Date.parse(nextDate(replacement))) || next; }
+  catch { return next; }
+}
+
 export function pushEntries(item) {
   const entries = [];
   for (const batch of item.batches) {
@@ -110,6 +122,7 @@ export function parseBackup(data) {
       if (!validDay(start) || !validInstant(next) || !Number.isSafeInteger(interval) || interval < 1 || interval > 3650 ||
           !['days', 'months'].includes(unit) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('更換提醒格式不符。');
       replacement = {start, next: instant(next), interval, unit, time, sent: sent === true};
+      if (validInstant(item.replacement.dueAt)) replacement.dueAt = instant(item.replacement.dueAt);
     }
     return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), stockOnly: item.stockOnly === true, icon: typeof item.icon === 'string' ? item.icon.slice(0, 24) : '', categoryTone: tones.includes(item.categoryTone) ? item.categoryTone : '', refillAt: Number.isInteger(item.refillAt) && item.refillAt >= 0 && item.refillAt <= 99999 ? item.refillAt : null, batches, replacement};
   });
