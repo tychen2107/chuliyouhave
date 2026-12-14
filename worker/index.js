@@ -4,6 +4,8 @@ import {validPushEndpoint} from './reminders.js';
 
 const requestTimeout = () => AbortSignal.timeout(8000);
 const DAY = 86400000;
+const SHORT_RETRY = 300000;
+const DEVICE_RETRY = 1800000;
 let session;
 
 function toValue(value) {
@@ -79,17 +81,17 @@ async function dispatch(db, job, vapidDetails, now, request) {
   if (!paths) return;
   const {entries, sent, due} = countReady(fromFields(job.fields), now);
   const current = due.filter(entry => entry.at > now - DAY);
-  let failed = false;
+  let retryIn = 0;
   if (current.length) {
     const devices = await db.query(paths.account, {from: [{collectionId: 'devices'}], limit: 5});
     const tag = createHash('sha256').update(job.name + ':' + current.map(entry => entry.key).sort().join('|')).digest('hex');
     const deliveries = await Promise.all(devices.map(async device => {
       const subscription = fromFields(device.fields);
-      if (!validPushEndpoint(subscription.endpoint)) return true;
+      if (!validPushEndpoint(subscription.endpoint)) return 'invalid-device';
       let details;
       try {
         details = webpush.generateRequestDetails(subscription, JSON.stringify({tag}), {vapidDetails, TTL: 3600});
-      } catch { return true; }
+      } catch { return 'invalid-device'; }
       try {
         const headers = new Headers(details.headers);
         headers.delete('Content-Length');
@@ -102,17 +104,26 @@ async function dispatch(db, job, vapidDetails, now, request) {
           const precondition = new URLSearchParams({'currentDocument.updateTime': device.updateTime});
           await db.send(paths.account + '/devices/' + id + '?' + precondition, {method: 'DELETE'}, [404, 409, 412]).catch(() => {});
         }
-        return response.ok || [400, 404, 410].includes(response.status);
-      } catch { return false; }
+        return response.ok ? 'accepted' : response.status;
+      } catch { return 'network-error'; }
     }));
-    failed = deliveries.some(result => !result);
+    const accepted = deliveries.filter(result => result === 'accepted').length;
+    const transient = deliveries.some(result => result === 'network-error' || result === 408 ||
+      result === 429 || (typeof result === 'number' && result >= 500));
+    if (transient) retryIn = SHORT_RETRY;
+    else if (!accepted) retryIn = DEVICE_RETRY;
+    // Log delivery outcomes without user, item, subscription, or credential data.
+    console.log('push-delivery', {
+      reminders: current.length, devices: devices.length, accepted,
+      outcomes: deliveries, retryMinutes: retryIn / 60000
+    });
   }
   for (const entry of due) {
-    if (!failed || entry.at <= now - DAY) sent.add(entry.key);
+    if (!retryIn || entry.at <= now - DAY) sent.add(entry.key);
   }
   const remaining = entries.filter(entry => !sent.has(entry.key));
   const dueAt = remaining.length ? Math.min(...remaining.map(entry => entry.at)) : null;
-  const patch = {sent: [...sent], dueAt: failed && dueAt <= now ? now + 300000 : dueAt};
+  const patch = {sent: [...sent], dueAt: retryIn && dueAt !== null && dueAt <= now ? Math.min(now + retryIn, ...remaining.filter(entry => entry.at > now).map(entry => entry.at)) : dueAt};
   await db.send(':commit', {
     method: 'POST',
     body: JSON.stringify({writes: [{
