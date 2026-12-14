@@ -96,7 +96,9 @@ async function change(id, transform, importing = false) {
   try {
     if (account) {
       if (!synced) throw new Error('請先連線並完成雲端同步。');
-      return await cloud.mutate(account, id, transform, importing);
+      const changed = await cloud.mutate(account, id, transform, importing);
+      if (changed && !importing && uid === account) void checkPushStatus(account, {force: true});
+      return changed;
     }
     const next = structuredClone(items);
     const index = next.findIndex(item => item.id === id);
@@ -221,7 +223,7 @@ function renderReminders() {
       const due = batch.reminders.filter(reminder => !reminder.done && Date.parse(reminder.at) <= now);
       if ((batch.expiry && batch.expiry <= limit) || due.length) {
         const note = batch.expiry ? (batch.expiry < today ? '已到期 ' : '效期 ') + batch.expiry : '效期提醒';
-        groups[0].rows.push({item,note,sort:batch.expiry || due[0].at,
+        groups[0].rows.push({item,note,sort:batch.expiry ? Date.parse(batch.expiry + 'T00:00:00') : Date.parse(due[0].at),
           actions:due.map(reminder => button('確認', event => acknowledgeReminder(item.id,batch.id,reminder.id,event.currentTarget)))});
       }
     }
@@ -230,7 +232,7 @@ function renderReminders() {
       groups[2].rows.push({item,note:'待更換 · ' + dateString(new Date(replacementAt)), sort:replacementAt,actions:[
         button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item))]});
   }
-  groups[0].rows.sort((a,b) => a.sort.localeCompare(b.sort));
+  groups[0].rows.sort((a,b) => a.sort - b.sort);
   groups[2].rows.sort((a,b) => a.sort - b.sort);
   const due = $('#due');
   due.replaceChildren();
@@ -1116,6 +1118,17 @@ const deviceToken = () => {
 const pushButton = $('#push');
 let pushMode = 'enable';
 let pushCheckId = 0;
+let pushPending;
+let lastPushCheck = 0;
+let lastPushAccount;
+function deviceMatches(server, device) {
+  return Boolean(device?.endpoint && device.keys?.p256dh && device.keys?.auth &&
+    server?.endpoint === device.endpoint && server?.keys?.p256dh === device.keys.p256dh &&
+    server?.keys?.auth === device.keys.auth);
+}
+function hasDevicePayload(device) {
+  return deviceMatches(device, device);
+}
 function showPushMode(mode) {
   pushMode = mode;
   pushButton.textContent = ({
@@ -1124,38 +1137,82 @@ function showPushMode(mode) {
     unknown: '重新檢查推播狀態'
   })[mode];
 }
-async function checkPushStatus(account) {
-  const check = ++pushCheckId;
+function checkPushStatus(account, {force = false, fromButton = false} = {}) {
+  if (!account || uid !== account || (!fromButton && pushButton.disabled)) return;
   const saved = deviceToken();
-  if (saved?.uid !== account || !saved.id) { showPushMode('enable'); return; }
-  showPushMode('checking');
-  let next = 'unknown';
-  try {
-    const worker = await registration;
-    const subscription = await worker?.pushManager?.getSubscription();
-    if (!subscription || globalThis.Notification?.permission !== 'granted') {
-      next = 'repair';
-    } else {
-      const server = await cloud.readDevice(account, saved.id);
-      const device = subscription.toJSON();
-      next = server?.endpoint === device.endpoint && server?.keys?.p256dh === device.keys?.p256dh &&
-        server?.keys?.auth === device.keys?.auth ? 'enabled' : 'repair';
-    }
-  } catch { /* Offline or denied: do not claim that the device is connected. */ }
-  if (check === pushCheckId && uid === account) showPushMode(next);
+  if (saved?.uid !== account || !saved.id) {
+    showPushMode('enable');
+    return;
+  }
+  if (pushPending?.account === account) return pushPending.promise;
+  if (!force && lastPushAccount === account && Date.now() - lastPushCheck < 60000) return;
+  lastPushAccount = account;
+  lastPushCheck = Date.now();
+  const check = ++pushCheckId;
+  const current = () => {
+    const live = deviceToken();
+    return check === pushCheckId && uid === account && live?.uid === account && live.id === saved.id;
+  };
+  if (pushMode !== 'enabled') showPushMode('checking');
+  const pending = {account};
+  pushPending = pending;
+  pending.promise = (async () => {
+    let next = 'unknown';
+    try {
+      const worker = await registration;
+      if (!current()) return;
+      if (!worker?.pushManager || globalThis.Notification?.permission !== 'granted') {
+        next = 'repair';
+      } else {
+        const manager = (worker.active ? worker : await navigator.serviceWorker.ready).pushManager;
+        let subscription = await manager.getSubscription();
+        if (!current()) return;
+        if (!subscription) {
+          // A previous explicit opt-in and an existing browser grant are both required.
+          // Never request new permissions or unsubscribe during a routine recovery.
+          const key = await cloud.pushKey();
+          if (!current() || Notification.permission !== 'granted') return;
+          try { subscription = await manager.subscribe({userVisibleOnly: true, applicationServerKey: key}); }
+          catch { next = 'repair'; }
+        }
+        if (subscription) {
+          const device = subscription.toJSON();
+          if (!hasDevicePayload(device) || (subscription.expirationTime && subscription.expirationTime <= Date.now())) next = 'repair';
+          else {
+            const server = await cloud.readDevice(account, saved.id);
+            if (!current()) return;
+            if (!deviceMatches(server, device)) {
+              if (Notification.permission !== 'granted') { showPushMode('repair'); return; }
+              await cloud.addDevice(account, saved.id, device);
+            }
+            next = 'enabled';
+          }
+        }
+      }
+    } catch { /* Offline or denied: the next foreground check can try again. */ }
+    finally { if (pushPending === pending) pushPending = undefined; }
+    if (current()) showPushMode(next);
+  })();
+  return pending.promise;
 }
-document.addEventListener('visibilitychange', () => {
+const refreshPushOnReturn = () => {
   if (!document.hidden && uid && !pushButton.disabled) void checkPushStatus(uid);
+};
+document.addEventListener('visibilitychange', refreshPushOnReturn);
+window.addEventListener('focus', refreshPushOnReturn);
+window.addEventListener('online', () => {
+  if (!document.hidden && uid) void checkPushStatus(uid, {force: true});
 });
 
 async function disconnectPush() {
   const saved = deviceToken();
   if (saved?.uid !== uid) return;
-  // Unsubscribe locally even when the server is unreachable.
-  const worker = await registration?.catch(() => null);
-  const subscription = await worker?.pushManager.getSubscription();
-  if (subscription) await subscription.unsubscribe();
+  // Clear consent first and invalidate an in-flight recovery before unsubscribing.
+  ++pushCheckId;
   localStorage.removeItem(pushTokenKey);
+  const worker = await registration?.catch(() => null);
+  const subscription = await worker?.pushManager?.getSubscription();
+  if (subscription) await subscription.unsubscribe().catch(() => {});
   void cloud.removeDevice(saved.uid, saved.id).catch(() => {});
 }
 
@@ -1168,7 +1225,7 @@ $('#push').onclick = () => authAction(async () => {
   if (!uid) return;
   const account = uid;
   if (pushMode === 'checking') return;
-  if (pushMode === 'unknown') { await checkPushStatus(account); return; }
+  if (pushMode === 'unknown') { await checkPushStatus(account, {force: true, fromButton: true}); return; }
   ++pushCheckId;
   if (pushMode === 'enabled') {
     await disconnectPush();
@@ -1179,9 +1236,13 @@ $('#push').onclick = () => authAction(async () => {
   if (!registration || !('PushManager' in globalThis) || !('Notification' in globalThis)) {
     throw new Error('此瀏覽器不支援推播。iPhone 請先用 Safari 加入主畫面，再從圖示開啟。');
   }
-  if (await Notification.requestPermission() !== 'granted') throw new Error('尚未允許通知，請查看手機或瀏覽器的通知權限。');
+  if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') {
+    throw new Error('尚未允許通知，請查看手機或瀏覽器的通知權限。');
+  }
+  await pushPending?.promise;
   const key = await cloud.pushKey();
   const active = await navigator.serviceWorker.ready;
+  if (uid !== account) throw new Error('登入帳號已切換。');
   let subscription = await active.pushManager.getSubscription();
   if (subscription) await subscription.unsubscribe();
   subscription = await active.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
@@ -1192,8 +1253,8 @@ $('#push').onclick = () => authAction(async () => {
     await cloud.addDevice(account, id, subscription.toJSON());
     localStorage.setItem(pushTokenKey, JSON.stringify({uid: account, id}));
   } catch (error) {
-    await subscription.unsubscribe().catch(() => {});
-    void cloud.removeDevice(account, id).catch(() => {});
+    if (uid === account && old?.uid === account && old.id) showPushMode('unknown');
+    else await subscription.unsubscribe().catch(() => {});
     throw error;
   }
   if (uid !== account) return;
