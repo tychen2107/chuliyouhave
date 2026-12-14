@@ -1113,6 +1113,41 @@ const deviceToken = () => {
   catch { return null; }
 }
 
+const pushButton = $('#push');
+let pushMode = 'enable';
+let pushCheckId = 0;
+function showPushMode(mode) {
+  pushMode = mode;
+  pushButton.textContent = ({
+    enable: '啟用這台裝置的推播', enabled: '關閉這台裝置的推播',
+    checking: '確認推播狀態中…', repair: '重新連結這台裝置的推播',
+    unknown: '重新檢查推播狀態'
+  })[mode];
+}
+async function checkPushStatus(account) {
+  const check = ++pushCheckId;
+  const saved = deviceToken();
+  if (saved?.uid !== account || !saved.id) { showPushMode('enable'); return; }
+  showPushMode('checking');
+  let next = 'unknown';
+  try {
+    const worker = await registration;
+    const subscription = await worker?.pushManager?.getSubscription();
+    if (!subscription || globalThis.Notification?.permission !== 'granted') {
+      next = 'repair';
+    } else {
+      const server = await cloud.readDevice(account, saved.id);
+      const device = subscription.toJSON();
+      next = server?.endpoint === device.endpoint && server?.keys?.p256dh === device.keys?.p256dh &&
+        server?.keys?.auth === device.keys?.auth ? 'enabled' : 'repair';
+    }
+  } catch { /* Offline or denied: do not claim that the device is connected. */ }
+  if (check === pushCheckId && uid === account) showPushMode(next);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && uid && !pushButton.disabled) void checkPushStatus(uid);
+});
+
 async function disconnectPush() {
   const saved = deviceToken();
   if (saved?.uid !== uid) return;
@@ -1132,9 +1167,12 @@ $('#logout').onclick = () => authAction(async () => {
 $('#push').onclick = () => authAction(async () => {
   if (!uid) return;
   const account = uid;
-  if (deviceToken()?.uid === account) {
+  if (pushMode === 'checking') return;
+  if (pushMode === 'unknown') { await checkPushStatus(account); return; }
+  ++pushCheckId;
+  if (pushMode === 'enabled') {
     await disconnectPush();
-    $('#push').textContent = '啟用這台裝置的推播';
+    showPushMode('enable');
     authStatus.textContent = '這台裝置的推播已關閉。';
     return;
   }
@@ -1147,7 +1185,8 @@ $('#push').onclick = () => authAction(async () => {
   let subscription = await active.pushManager.getSubscription();
   if (subscription) await subscription.unsubscribe();
   subscription = await active.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
-  const id = crypto.randomUUID();
+  const old = deviceToken();
+  const id = old?.uid === account && old.id ? old.id : crypto.randomUUID();
   try {
     if (uid !== account) throw new Error('登入帳號已切換。');
     await cloud.addDevice(account, id, subscription.toJSON());
@@ -1157,8 +1196,9 @@ $('#push').onclick = () => authAction(async () => {
     void cloud.removeDevice(account, id).catch(() => {});
     throw error;
   }
-  $('#push').textContent = '關閉這台裝置的推播';
-  authStatus.textContent = '這台裝置已訂閱效期與更換提醒。';
+  if (uid !== account) return;
+  showPushMode('enabled');
+  authStatus.textContent = '這台裝置已重新連結推播，是否送達可用新的提醒驗證。';
 });
 
 $('#legacy').onclick = () => mergeBackup(localItems());
@@ -1172,6 +1212,7 @@ if (demo) {
     unwatch?.();
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     uid = user?.uid;
+    ++pushCheckId;
     synced = false;
     $('#authForm').reset();
     $('#signIn').hidden = Boolean(user);
@@ -1187,8 +1228,8 @@ if (demo) {
       return;
     }
     $('#legacy').hidden = !localItems().length;
-    $('#push').textContent = deviceToken()?.uid === uid ? '關閉這台裝置的推播' : '啟用這台裝置的推播';
     const account = uid;
+    void checkPushStatus(account);
     authStatus.textContent = '正在同步 ' + (user.email || '帳號資料') + '…';
     const checkedQueues = new Set();
     unwatch = cloud.watchItems(account, (data, fromServer) => {

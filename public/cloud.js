@@ -67,6 +67,7 @@ export async function pushKey() {
   if (!result.exists()) throw new Error('推播後端尚未啟用。');
   return result.data().publicKey;
 }
+export const readDevice = async (uid, id) => (await getDocFromServer(devicePath(uid, id))).data();
 export const addDevice = (uid, id, subscription) => setDoc(devicePath(uid, id), subscription);
 export const removeDevice = (uid, id) => deleteDoc(devicePath(uid, id));
 
