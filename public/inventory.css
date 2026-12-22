@@ -106,3 +106,16 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 .inventory-location-filters select{min-width:0;width:100%;margin:0;border-radius:12px;border-color:#dbe3d7;background:#fff;font:inherit;min-height:44px}
 .inventory-refill{display:flex;gap:4px;align-items:center;min-height:44px}
 .inventory-refill input{width:17px;height:17px;margin:0;accent-color:#496849}
+
+.inventory-secondary{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 10px}
+.inventory-secondary .inventory-sort{margin:0}
+#manageLocations{min-height:38px;padding:4px 9px;font-size:.84rem}
+#managedLocations{list-style:none;padding:0;margin:0 0 12px}
+#managedLocations li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:4px 0;border-bottom:1px solid #e1e9dc}
+#managedLocations li span{overflow-wrap:anywhere}
+#locationManager .actions{gap:5px}
+#locationName{min-width:0;flex:1;margin:0}
+#locationManageStatus:empty,#refillShareStatus:empty,#refillShare[hidden]{display:none}
+#refillShare{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0}
+#refillShare button{min-height:44px;padding:5px 9px}
+#manualCopyText{width:100%;min-height:115px;box-sizing:border-box}

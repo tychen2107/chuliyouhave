@@ -41,14 +41,29 @@ details[open] .stock-count::after{content:' ⌄'}
   <label for="locationFilter">存放地點</label><select id="locationFilter" aria-controls="inventory"><option value="">全部地點</option></select>
   <label class="inventory-refill"><input id="onlyRefill" type="checkbox" aria-controls="inventory">只看要補貨</label>
 </div>
-<label class="inventory-sort">排序<select id="inventorySort"><option value="expiry">最早到期優先</option><option value="stock">庫存少的優先</option></select></label>
+<div class="inventory-secondary"><button id="manageLocations" type="button">管理地點</button>
+<label class="inventory-sort">排序<select id="inventorySort"><option value="expiry">最早到期優先</option><option value="stock">庫存少的優先</option></select></label></div>
 <div id="shelfView" hidden>
   <div><strong id="shelfName"></strong><small id="shelfCount" role="status"></small></div>
   <button id="closeShelf" type="button">返回原清單</button>
 </div>
+<div id="refillShare" hidden><button id="shareRefill" type="button">分享補貨清單</button><button id="copyRefill" type="button">複製</button><small id="refillShareStatus" role="status"></small></div>
 <div id="inventory"></div>
 
 </main><footer class="quick-actions"><button id="scan">掃條碼</button><button class="primary" id="add">＋ 新增備品</button></footer>
+<dialog id="locationManager" aria-labelledby="locationManagerTitle">
+<h2 id="locationManagerTitle">管理存放地點</h2>
+<p>刪除僅移除選項，不會刪除備品或已有的地點標籤。</p>
+<form id="manageLocationForm"><label for="locationName">地點名稱</label><div class="actions">
+<input id="locationName" required maxlength="80" placeholder="例如：浴室下櫃">
+<button id="saveLocation" class="primary">新增</button><button id="cancelLocationEdit" type="button" hidden>取消編輯</button>
+</div></form><p id="locationManageStatus" role="status"></p>
+<ul id="managedLocations"></ul><button type="button" data-close>完成</button>
+</dialog>
+<dialog id="manualCopy" aria-labelledby="manualCopyTitle"><h2 id="manualCopyTitle">補貨清單文字</h2>
+<p>這個瀏覽器無法直接分享或複製，你可以長按下方文字複製。</p>
+<textarea id="manualCopyText" readonly aria-label="補貨清單文字"></textarea><button type="button" data-close>關閉</button>
+</dialog>
 <dialog id="editor"><form id="form"><h2 id="editorTitle">新增備品</h2>
 <p id="scanResult" role="status"></p>
 <div class="photo-entry">
@@ -69,7 +84,7 @@ details[open] .stock-count::after{content:' ⌄'}
 <label>無照片時的圖示<select name="icon"></select></label><div class="icon-sample"><img id="iconSample" alt=""><small id="iconSampleName"></small></div>
 <label>補貨門檻<input name="refillAt" type="number" min="0" max="99999" placeholder="留空則不顯示補貨提醒"></label>
 <label>規格<input name="spec" maxlength="500"></label>
-<label>存放地點（選填）<input name="location" maxlength="80" placeholder="例如：浴室下櫃"></label>
+<label>存放地點（選填）<select name="location"><option value="">不指定</option></select></label>
 <label id="stockMode"><span>僅記錄數量（不通知）</span><input name="stockOnly" type="checkbox"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><div id="initialReminders"><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div></div>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>

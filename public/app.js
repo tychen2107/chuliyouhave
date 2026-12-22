@@ -170,7 +170,7 @@ function edit(item, code = '') {
   form.elements.namedItem('title').value = item?.title || '';
   form.elements.namedItem('code').value = item?.code || code;
   form.elements.namedItem('spec').value = item?.spec || '';
-  form.elements.namedItem('location').value = itemLocation(item?.location);
+  fillEditorLocations(itemLocation(item?.location));
   resetCoverCrop(item?.photo);
   $('#removeCover').hidden = !item?.photo;
   form.elements.stockOnly.checked = item?.stockOnly === true;
@@ -302,6 +302,177 @@ function sortedInventory() {
 
 const normalizeShelf = value => itemLocation(value).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 
+const commonLocations = ['浴室', '房間', '廚房', '客廳', '陽台', '玄關', '儲藏室'];
+let locationEdit = '';
+let locationBusy = false;
+
+function locationPrefsKey() {
+  return 'chuliyou-location-options-v1:' + (demo ? 'preview' : uid || 'local');
+}
+
+function locationPrefs(key = locationPrefsKey()) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(value?.labels) && Array.isArray(value.hidden))
+      return {labels:value.labels.map(itemLocation).filter(Boolean), hidden:value.hidden.map(normalizeShelf).filter(Boolean)};
+  } catch {}
+  return {labels:[...commonLocations], hidden:[]};
+}
+
+function selectLocations(prefs = locationPrefs()) {
+  const excluded = new Set(prefs.hidden);
+  const map = new Map();
+  for (const raw of [...prefs.labels, ...items.map(item => item.location)]) {
+    const label = itemLocation(raw), key = normalizeShelf(label);
+    if (key && !map.has(key) && !excluded.has(key)) map.set(key, label);
+  }
+  return map;
+}
+
+function fillEditorLocations(current) {
+  const select = $('#form').elements.namedItem('location');
+  const labels = [...selectLocations().values()];
+  select.replaceChildren(new Option('不指定', ''), ...labels.map(label => new Option(label, label)));
+  if (current && !labels.includes(current)) select.add(new Option(current + '（原存放地點）', current));
+  select.value = current;
+}
+
+function paintLocationManager() {
+  const list = $('#managedLocations');
+  list.replaceChildren();
+  for (const [key, label] of selectLocations()) {
+    const row = node('li');
+    const edit = button('編輯', () => {
+      locationEdit = key;
+      $('#locationName').value = label;
+      $('#saveLocation').textContent = '儲存改名';
+      $('#cancelLocationEdit').hidden = false;
+      $('#locationName').focus();
+    });
+    edit.setAttribute('aria-label','編輯地點：' + label);
+    const remove = button('刪除', () => {
+      const used = items.some(item => normalizeShelf(item.location) === key);
+      if (!confirm('從選項刪除「' + label + '」？' + (used ? '已設定這個地點的備品會保留原標籤。' : ''))) return;
+      const prefs = locationPrefs();
+      prefs.labels = prefs.labels.filter(name => normalizeShelf(name) !== key);
+      prefs.hidden = [...new Set([...prefs.hidden, key])];
+      try {
+        localStorage.setItem(locationPrefsKey(), JSON.stringify(prefs));
+        resetLocationForm();
+        paintLocationManager();
+        $('#locationManageStatus').textContent = '已刪除選項。';
+      } catch { $('#locationManageStatus').textContent = '無法儲存變更，請檢查剩餘空間。'; }
+    });
+    remove.setAttribute('aria-label','刪除地點：' + label);
+    edit.disabled = remove.disabled = locationBusy;
+    row.append(node('span',label), edit, remove);
+    list.append(row);
+  }
+  if (!list.children.length) list.append(node('li','還沒有設定地點。'));
+}
+
+function resetLocationForm() {
+  locationEdit = '';
+  $('#locationName').value = '';
+  $('#saveLocation').textContent = '新增';
+  $('#cancelLocationEdit').hidden = true;
+  $('#locationManageStatus').textContent = '';
+}
+
+async function saveLocation(event) {
+  event.preventDefault();
+  if (locationBusy) return;
+  const name = itemLocation($('#locationName').value);
+  const nextKey = normalizeShelf(name), oldKey = locationEdit, key = locationPrefsKey(), account = uid;
+  const status = $('#locationManageStatus');
+  const prefs = locationPrefs(key);
+  if (!nextKey || (nextKey !== oldKey && selectLocations(prefs).has(nextKey))) {
+    status.textContent = nextKey ? '這個地點已經有了。' : '請填入地點名稱。';
+    return;
+  }
+  const affected = oldKey ? items.filter(item => normalizeShelf(item.location) === oldKey && itemLocation(item.location) !== name) : [];
+  const replaceAt = oldKey ? prefs.labels.findIndex(label => normalizeShelf(label) === oldKey) : -1;
+  if (replaceAt >= 0) prefs.labels[replaceAt] = name;
+  else prefs.labels.push(name);
+  prefs.hidden = [...new Set(prefs.hidden.filter(entry => entry !== nextKey))];
+  if (oldKey && oldKey !== nextKey && !prefs.hidden.includes(oldKey)) prefs.hidden.push(oldKey);
+  locationBusy = true;
+  $('#saveLocation').disabled = $('#cancelLocationEdit').disabled = true;
+  paintLocationManager();
+  try {
+    if (affected.length) {
+      if (account) {
+        if (!synced) throw new Error('請先連線並完成雲端同步，再修改地點。');
+        if (affected.length > 450) throw new Error('這個地點的備品超過 450 筆，請先移動部分備品再改名。');
+        await cloud.renameLocations(account, affected.map(item => item.id), oldKey, name);
+      } else {
+        const next = items.map(item => normalizeShelf(item.location) === oldKey ? {...item, location:name} : item);
+        if (!save(next)) throw new Error('本機空間不足，無法更新地點。');
+      }
+    }
+    if (key !== locationPrefsKey()) return;
+    localStorage.setItem(key, JSON.stringify(prefs));
+    if (oldKey && oldKey !== nextKey && $('#locationFilter').value === oldKey) {
+      if (shelfView) shelfView = {...shelfView, key:nextKey, label:name};
+      locationOptions(nextKey,name);
+    }
+    resetLocationForm();
+    status.textContent = oldKey ? '已儲存地點名稱。' : '已新增地點。';
+    render();
+  } catch (err) {
+    if (key === locationPrefsKey()) status.textContent = err.code ? cloudMessage(err) : err.message || '無法儲存變更，請再試一次。';
+  } finally {
+    locationBusy = false;
+    $('#saveLocation').disabled = $('#cancelLocationEdit').disabled = false;
+    if ($('#locationManager').open) paintLocationManager();
+  }
+}
+
+function openLocationManager() {
+  resetLocationForm();
+  paintLocationManager();
+  $('#locationManager').showModal();
+}
+
+let refillShareText = '';
+function setRefillShare(visibleItems, selectedLocation, onlyRefill) {
+  const label = selectedLocation ? $('#locationFilter').selectedOptions[0]?.textContent : '';
+  const clean = value => value.replace(/[\r\n\u2028\u2029]+/g,' ').trim();
+  const names = [...new Set(visibleItems.map(item => clean(item.title)).filter(Boolean))];
+  const prior = refillShareText;
+  refillShareText = onlyRefill && names.length
+    ? [label ? clean(label) + '補貨清單' : '補貨清單', ...names.map(name => '・' + name)].join('\n')
+    : '';
+  $('#refillShare').hidden = !refillShareText;
+  if (prior !== refillShareText) $('#refillShareStatus').textContent = '';
+}
+
+function showManualRefillCopy(text) {
+  $('#manualCopyText').value = text;
+  $('#manualCopy').showModal();
+  $('#manualCopyText').select();
+}
+
+async function copyRefill() {
+  const text = refillShareText;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    $('#refillShareStatus').textContent = '已複製補貨清單。';
+  } catch { showManualRefillCopy(text); }
+}
+
+async function shareRefill() {
+  const text = refillShareText;
+  if (!text) return;
+  try {
+    if (!navigator.share) { showManualRefillCopy(text); return; }
+    await navigator.share({text});
+  } catch (err) {
+    if (err.name !== 'AbortError') showManualRefillCopy(text);
+  }
+}
+
 function locationOptions(selected, fallbackLabel) {
   const filter = $('#locationFilter');
   const locations = new Map();
@@ -368,6 +539,7 @@ function render() {
   shelfBar.hidden = !shelfView;
   if (shelfView) $('#shelfName').textContent = '同一地點：' + shelfView.label;
   let visibleCount = 0;
+  const visibleItems = [];
   for (const {item, stock} of sortedInventory()) {
     const category = itemCategory(item.category);
     const location = itemLocation(item.location);
@@ -462,9 +634,10 @@ function render() {
       })
     );
     card.hidden = !matches;
-    if (matches) visibleCount++;
+    if (matches) { visibleCount++; visibleItems.push(item); }
     list.append(card);
   }
+  setRefillShare(visibleItems, selectedLocation, onlyRefill);
   if (shelfView) $('#shelfCount').textContent = '目前顯示 ' + visibleCount + ' 項備品';
   if (!visibleCount) {
     const empty = node('p', query || selectedCategory ? '找不到符合的備品。' : onlyRefill
@@ -887,6 +1060,11 @@ $('#categoryFilter').onchange = render;
 $('#locationFilter').onchange = () => { shelfView = null; render(); };
 $('#onlyRefill').onchange = render;
 $('#search').oninput = render;
+$('#manageLocations').onclick = openLocationManager;
+$('#manageLocationForm').onsubmit = saveLocation;
+$('#cancelLocationEdit').onclick = resetLocationForm;
+$('#shareRefill').onclick = shareRefill;
+$('#copyRefill').onclick = copyRefill;
 $('#export').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify({version: 2, items: items.map(({nextPushAt, ...item}) => item)})], {type: 'application/json'}));
   const link = node('a');

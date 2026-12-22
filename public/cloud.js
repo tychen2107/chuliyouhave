@@ -3,7 +3,7 @@ import {getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithE
   sendPasswordResetEmail, signInWithPopup, GoogleAuthProvider, signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore, doc, collection, onSnapshot, runTransaction, getDocFromServer,
   setDoc, deleteDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {barcodeKey, pushQueue} from './model.js';
+import {barcodeKey, itemLocation, pushQueue} from './model.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyDykrZdOx274KM_JyPA5mJ2OFRUrHU7w7o',
@@ -57,6 +57,19 @@ export function mutate(uid, id, transform, importing = false) {
       tx.delete(queue);
     }
     return true;
+  });
+}
+
+export function renameLocations(uid, ids, oldKey, nextName) {
+  return runTransaction(db, async tx => {
+    const refs = [...new Set(ids)].map(id => itemPath(uid, id));
+    const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+    for (const snapshot of snapshots) {
+      const current = itemLocation(snapshot.data()?.location).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (snapshot.exists() && current === oldKey && snapshot.data().location !== nextName) {
+        tx.update(snapshot.ref, {location:nextName});
+      }
+    }
   });
 }
 
