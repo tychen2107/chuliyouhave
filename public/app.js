@@ -217,7 +217,11 @@ function renderReminders() {
   ];
   for (const item of items) {
     const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
-    if (item.refillAt != null && stock <= item.refillAt) groups[1].rows.push({item, note:'庫存 ' + stock});
+    if (item.refillAt != null && stock <= item.refillAt) {
+      groups[1].rows.push({item, stock, note:'庫存 ' + stock + '｜低庫存門檻 ' + item.refillAt, actions:[
+        button('買到了', () => openShoppingRestock(item))
+      ]});
+    }
     if (item.stockOnly) continue;
     for (const batch of item.batches.filter(batch => batch.quantity > 0)) {
       const due = batch.reminders.filter(reminder => !reminder.done && Date.parse(reminder.at) <= now);
@@ -233,6 +237,7 @@ function renderReminders() {
         button('稍後更換', () => $('#later-' + item.id).showModal()), button('已更換', () => renew(item))]});
   }
   groups[0].rows.sort((a,b) => a.sort - b.sort);
+  groups[1].rows.sort((a,b) => a.stock - b.stock || a.item.title.localeCompare(b.item.title, 'zh-TW'));
   groups[2].rows.sort((a,b) => a.sort - b.sort);
   const due = $('#due');
   due.replaceChildren();
@@ -249,11 +254,16 @@ function renderReminders() {
     tile.append(node('b', rows.length), node('span', label));
     $('#tiles').append(tile);
     if (reminderTab !== label) continue;
-    if (!rows.length) due.append(node('p','目前沒有這類提醒。'));
+    if (label === '要補貨') {
+      const heading = node('h3','採買清單');
+      heading.className = 'shopping-heading';
+      due.append(heading);
+      if (!rows.length) due.append(node('p','目前沒有需要補貨的備品。'));
+    } else if (!rows.length) due.append(node('p','目前沒有這類提醒。'));
     for (const {item,note,actions} of rows) {
       const row = node('div');
-      row.className = 'reminder-row';
-      row.append(button(item.title, () => {
+      row.className = label === '要補貨' ? 'reminder-row shopping-row' : 'reminder-row';
+      row.append(button(label === '要補貨' && item.spec ? item.title + ' · ' + item.spec : item.title, () => {
         $('#search').value = '';
         $('#categoryFilter').value = '';
         render();
@@ -359,10 +369,7 @@ function render() {
     details.append(summary, detail);
     card.append(details);
     card.append(
-      inputDialog('restock-' + item.id, '補貨', '<label>數量<input name="quantity" type="number" min="1" max="99999" value="1" required></label>' + (item.stockOnly ? '' : '<label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div>'), data => {
-        const batch = makeBatch(data);
-        return update(item.id, record => { record.batches.push(batch); });
-      }),
+      restockDialog('restock-' + item.id, item),
       inputDialog('replace-' + item.id, '設定更換提醒', '<label>開始使用日<input name="start" type="date" required></label><label>間隔<input name="interval" type="number" min="1" max="3650" required value="3"></label><label>單位<select name="unit"><option value="months">月</option><option value="days">天</option></select></label><label>提醒時間<input name="time" type="time" value="09:00" required></label>', data =>
         update(item.id, record => {
           const previousDue = replacementDueAt(record.replacement);
@@ -383,6 +390,53 @@ function render() {
     list.append(card);
   }
   if (![...list.children].some(card => !card.hidden)) list.append(node('p', query || selectedCategory ? '找不到符合的備品。' : '還沒有備品。掃條碼或新增第一項。'));
+}
+
+function restockDialog(id, item, shopping = false) {
+  const account = uid;
+  const dialog = inputDialog(id, shopping ? '買到了：' + item.title : '補貨',
+    '<label>實際買了幾件<input name="quantity" type="number" inputmode="numeric" min="1" max="99999" step="1" ' +
+    (shopping ? 'autofocus ' : '') + 'value="1" required></label>' +
+    (item.stockOnly ? '' : '<label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div>'),
+    async data => {
+      if (uid !== account) throw new Error('帳號已切換，請重新開啟補貨。');
+      const batch = makeBatch(data);
+      if (!Number.isInteger(batch.quantity) || batch.quantity < 1 || batch.quantity > 99999) {
+        throw new Error('請輸入 1 到 99,999 的整數。');
+      }
+      if (!shopping) return update(item.id, record => { record.batches.push(batch); });
+      const saved = await update(item.id, record => {
+        if (record.stockOnly !== item.stockOnly) throw new Error('備品的提醒設定已變更，請重新開啟補貨。');
+        record.batches.push(batch);
+      });
+      if (saved && uid === account) {
+        // Display the same batch once while the cloud listener catches up.
+        // The listener replaces this snapshot with authoritative data.
+        const current = items.find(record => record.id === item.id);
+        if (current && !current.batches.some(entry => entry.id === batch.id)) {
+          current.batches.push(batch);
+          refresh();
+        }
+        $('#status').textContent = '已補貨 ' + batch.quantity + ' 件。';
+      }
+      return saved;
+    });
+  if (shopping) dialog.querySelector('button.primary').textContent = '確認補貨';
+  else dialog.querySelector('label').firstChild.textContent = '數量';
+  return dialog;
+}
+
+function openShoppingRestock(item) {
+  if ($('#shoppingRestock')) return;
+  const dialog = restockDialog('shoppingRestock', item, true);
+  dialog.setAttribute('aria-labelledby', 'shoppingRestockTitle');
+  dialog.querySelector('h2').id = 'shoppingRestockTitle';
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    $('#tiles [data-label="要補貨"]')?.focus({preventScroll:true});
+  }, {once:true});
+  dialog.showModal();
 }
 
 function alignReminderTime(value) {

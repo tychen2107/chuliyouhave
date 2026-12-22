@@ -1,4 +1,4 @@
-const cacheName = 'chuliyou-release-26';
+const cacheName = 'chuliyou-release-27';
 const ocrCache = 'chuliyou-ocr-v5-assets';
 const ocrAssets = new Set(['paddle-ocr-v5.js', 'PP-OCRv5_mobile_det.tar', 'PP-OCRv5_mobile_rec.tar',
   'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']);
@@ -8,7 +8,7 @@ self.addEventListener('install', event => event.waitUntil(
   caches.open(cacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting())
 ));
 self.addEventListener('activate', event => event.waitUntil(
-  caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('chuliyou-') && key !== cacheName && key !== ocrCache)
+  caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('chuliyou-release-') && key !== cacheName && key !== ocrCache)
     .map(key => caches.delete(key)))).then(() => self.clients.claim())
 ));
 self.addEventListener('fetch', event => {

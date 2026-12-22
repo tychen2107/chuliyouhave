@@ -86,3 +86,9 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 
 .inventory-sort{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 0 10px;font-size:.85rem}
 .inventory-sort select{font-size:inherit;padding:5px 8px}
+
+.shopping-heading{margin:10px 0 6px;font-size:1rem}
+.shopping-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:8px 0}
+.shopping-row button:first-child{margin:0;overflow-wrap:anywhere;padding:0;align-self:end}
+.shopping-row small{grid-column:1;color:#6e5342}
+.shopping-row button:last-child{grid-column:2;grid-row:1/span 2;white-space:nowrap;padding:8px 10px;min-height:44px;background:#e8eee2;border-color:#c6d1bd}
