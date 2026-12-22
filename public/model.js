@@ -90,6 +90,9 @@ export function recognizedFields(items) {
   return {title, spec, expiry: expiryDates.size === 1 ? [...expiryDates][0] : ''};
 }
 
+// Missing or blank locations stay optional, including in older backups.
+export const itemLocation = value => typeof value === 'string' ? value.trim().slice(0, 80) : '';
+
 export function parseBackup(data) {
   const isText = value => typeof value === 'string';
   const validId = value => isText(value) && /^[a-f0-9-]{36}$/.test(value);
@@ -124,7 +127,8 @@ export function parseBackup(data) {
       replacement = {start, next: instant(next), interval, unit, time, sent: sent === true};
       if (validInstant(item.replacement.dueAt)) replacement.dueAt = instant(item.replacement.dueAt);
     }
-    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, category: itemCategory(item.category), stockOnly: item.stockOnly === true, icon: typeof item.icon === 'string' ? item.icon.slice(0, 24) : '', categoryTone: tones.includes(item.categoryTone) ? item.categoryTone : '', refillAt: Number.isInteger(item.refillAt) && item.refillAt >= 0 && item.refillAt <= 99999 ? item.refillAt : null, batches, replacement};
+    const location = itemLocation(item.location);
+    return {id: item.id, title: item.title, spec: item.spec, code: item.code, photo: item.photo, ...(location ? {location} : {}), category: itemCategory(item.category), stockOnly: item.stockOnly === true, icon: typeof item.icon === 'string' ? item.icon.slice(0, 24) : '', categoryTone: tones.includes(item.categoryTone) ? item.categoryTone : '', refillAt: Number.isInteger(item.refillAt) && item.refillAt >= 0 && item.refillAt <= 99999 ? item.refillAt : null, batches, replacement};
   });
 }
 

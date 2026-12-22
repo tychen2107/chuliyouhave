@@ -36,7 +36,7 @@ details[open] .stock-count::after{content:' ⌄'}
 <p id="status" role="status"></p>
 <section id="reminders"><h2>提醒事項</h2><div id="tiles"></div><div id="due" hidden></div></section>
 <div class="inventory-heading"><h2>庫存</h2><div role="group" aria-label="庫存檢視"><button id="gridView" type="button">格子</button><button id="listView" type="button">清單</button></div></div>
-<div class="inventory-filters"><input id="search" type="search" aria-label="搜尋備品" placeholder="品名或條碼"><select id="categoryFilter" aria-label="分類"><option value="">全部分類</option></select></div>
+<div class="inventory-filters"><input id="search" type="search" aria-label="搜尋備品" placeholder="品名、條碼或存放地點"><select id="categoryFilter" aria-label="分類"><option value="">全部分類</option></select></div>
 <label class="inventory-sort">排序<select id="inventorySort"><option value="expiry">最早到期優先</option><option value="stock">庫存少的優先</option></select></label>
 <div id="inventory"></div>
 
@@ -61,6 +61,7 @@ details[open] .stock-count::after{content:' ⌄'}
 <label>無照片時的圖示<select name="icon"></select></label><div class="icon-sample"><img id="iconSample" alt=""><small id="iconSampleName"></small></div>
 <label>補貨門檻<input name="refillAt" type="number" min="0" max="99999" placeholder="留空則不顯示補貨提醒"></label>
 <label>規格<input name="spec" maxlength="500"></label>
+<label>存放地點（選填）<input name="location" maxlength="80" placeholder="例如：浴室下櫃"></label>
 <label id="stockMode"><span>僅記錄數量（不通知）</span><input name="stockOnly" type="checkbox"></label>
 <div id="batchfields"><label>未拆數量<input name="quantity" type="number" min="0" max="99999" value="1" required></label><div id="initialReminders"><label>本批效期<input name="expiry" type="date"></label><div class="reminderEditor"></div></div></div>
 <div class="actions"><button class="primary">儲存</button><button type="button" data-close>取消</button></div>

@@ -1,4 +1,4 @@
-import {dateString, offsetDate, nextDate, replacementDueAt, instant, localInput, categories, itemCategory, recognizedFields, parseBackup, barcodeKey, tones} from "./model.js";
+import {dateString, offsetDate, nextDate, replacementDueAt, instant, localInput, categories, itemCategory, itemLocation, recognizedFields, parseBackup, barcodeKey, tones} from "./model.js";
 const $ = selector => document.querySelector(selector);
 const storageKey = 'chuliyou-inventory-v1';
 function legacyItems() {
@@ -169,6 +169,7 @@ function edit(item, code = '') {
   form.elements.namedItem('title').value = item?.title || '';
   form.elements.namedItem('code').value = item?.code || code;
   form.elements.namedItem('spec').value = item?.spec || '';
+  form.elements.namedItem('location').value = itemLocation(item?.location);
   resetCoverCrop(item?.photo);
   $('#removeCover').hidden = !item?.photo;
   form.elements.stockOnly.checked = item?.stockOnly === true;
@@ -300,14 +301,16 @@ function render() {
   const expanded = new Set([...list.querySelectorAll('.stock-card details[open]')].map(details => details.parentElement.id));
   list.replaceChildren();
   renderReminders();
-  const query = $('#search').value.trim().toLowerCase();
+  const searchText = value => value.normalize('NFKC').toLowerCase();
+  const query = searchText($('#search').value.trim());
   const filter = $('#categoryFilter');
   categoryOptions(filter, filter.value);
   const selectedCategory = filter.value;
   for (const {item, stock} of sortedInventory()) {
     const category = itemCategory(item.category);
+    const location = itemLocation(item.location);
     const matches = (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
-      (item.title.toLowerCase().includes(query) || item.code.includes(query));
+      ([item.title, item.code, location].some(value => searchText(value).includes(query)));
     const card = node('article');
     card.id = 'item-' + item.id;
     card.className = 'stock-card';
@@ -330,6 +333,11 @@ function render() {
     thumb.style.setProperty('--item-tone',palette[tones.indexOf(toneFor(category))]);
     const description = node('span');
     description.append(node('strong', item.title), node('small', category || '未分類'));
+    if (location) {
+      const line = node('small', '存放：' + location);
+      line.className = 'stock-location';
+      description.append(line);
+    }
     if (!item.stockOnly && replacementDueAt(item.replacement) <= Date.now()) description.append(node('small','待更換'));
     const count = node('span', '庫存 ' + stock);
     count.className = 'stock-count';
@@ -663,8 +671,11 @@ $('#form').onsubmit = async event => {
       const icon = Object.hasOwn(iconImages, data.get('icon')) ? data.get('icon') : '';
       const categoryTone = category ? (choice === 'new' && tones.includes(data.get('categoryTone')) ? data.get('categoryTone') : toneFor(category)) : '';
       const refillAt = data.get('refillAt') === '' ? null : Number(data.get('refillAt'));
-      return {id, title, code, category, stockOnly, icon, categoryTone, refillAt, spec: data.get('spec').trim(),
-        photo: photo || (data.has('removePhoto') ? '' : existing?.photo || ''),
+      const inputLocation = itemLocation(data.get('location'));
+      const location = current && inputLocation === itemLocation(current.location) ? itemLocation(existing?.location) : inputLocation;
+      const {location: previousLocation, ...previous} = existing || {};
+      return {...previous, id, title, code, category, stockOnly, icon, categoryTone, refillAt, spec: data.get('spec').trim(),
+        ...(location ? {location} : {}), photo: photo || (data.has('removePhoto') ? '' : existing?.photo || ''),
         batches: existing?.batches || [batch], replacement: existing?.replacement || null};
     });
     if (saved) $('#editor').close();
