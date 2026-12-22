@@ -37,6 +37,10 @@ details[open] .stock-count::after{content:' ⌄'}
 <section id="reminders"><h2>提醒事項</h2><div id="tiles"></div><div id="due" hidden></div></section>
 <div class="inventory-heading"><h2>庫存</h2><div role="group" aria-label="庫存檢視"><button id="gridView" type="button">格子</button><button id="listView" type="button">清單</button></div></div>
 <div class="inventory-filters"><input id="search" type="search" aria-label="搜尋備品" placeholder="品名、條碼或存放地點"><select id="categoryFilter" aria-label="分類"><option value="">全部分類</option></select></div>
+<div class="inventory-location-filters">
+  <label for="locationFilter">存放地點</label><select id="locationFilter" aria-controls="inventory"><option value="">全部地點</option></select>
+  <label class="inventory-refill"><input id="onlyRefill" type="checkbox" aria-controls="inventory">只看要補貨</label>
+</div>
 <label class="inventory-sort">排序<select id="inventorySort"><option value="expiry">最早到期優先</option><option value="stock">庫存少的優先</option></select></label>
 <div id="shelfView" hidden>
   <div><strong id="shelfName"></strong><small id="shelfCount" role="status"></small></div>

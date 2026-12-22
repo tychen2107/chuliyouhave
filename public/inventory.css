@@ -100,3 +100,9 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 #closeShelf{flex:none;white-space:nowrap;font-size:.82rem;min-height:40px}
 .stock-location{display:block;max-width:calc(100% - 22px);margin:0 11px 9px;padding:3px 8px;min-height:34px;border:1px solid #d7e0cf;background:#f0f4eb;color:#4b5c43;border-radius:11px;font:.75rem system-ui,sans-serif;text-align:left;overflow-wrap:anywhere}
 .stock-location:disabled{opacity:1;cursor:default;border-color:transparent}
+
+.inventory-location-filters{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;margin:0 0 8px;font-size:.86rem}
+.inventory-location-filters label{margin:0;white-space:nowrap}
+.inventory-location-filters select{min-width:0;width:100%;margin:0;border-radius:12px;border-color:#dbe3d7;background:#fff;font:inherit;min-height:44px}
+.inventory-refill{display:flex;gap:4px;align-items:center;min-height:44px}
+.inventory-refill input{width:17px;height:17px;margin:0;accent-color:#496849}

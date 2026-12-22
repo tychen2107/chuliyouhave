@@ -210,6 +210,8 @@ function setInventoryView(view) {
   $('#listView').setAttribute('aria-pressed', String(view === 'list'));
 }
 
+const needsRefill = (item, stock) => item.refillAt != null && stock <= item.refillAt;
+
 function renderReminders() {
   const today = dateString(new Date());
   const limit = offsetDate(today, 14);
@@ -219,7 +221,7 @@ function renderReminders() {
   ];
   for (const item of items) {
     const stock = item.batches.reduce((sum, batch) => sum + batch.quantity, 0);
-    if (item.refillAt != null && stock <= item.refillAt) {
+    if (needsRefill(item, stock)) {
       groups[1].rows.push({item, stock, note:'庫存 ' + stock + '｜低庫存門檻 ' + item.refillAt, actions:[
         button('買到了', () => openShoppingRestock(item))
       ]});
@@ -266,7 +268,7 @@ function renderReminders() {
       const row = node('div');
       row.className = label === '要補貨' ? 'reminder-row shopping-row' : 'reminder-row';
       row.append(button(label === '要補貨' && item.spec ? item.title + ' · ' + item.spec : item.title, () => {
-        shelfView = null;
+        resetShelfFilters();
         $('#search').value = '';
         $('#categoryFilter').value = '';
         render();
@@ -300,10 +302,33 @@ function sortedInventory() {
 
 const normalizeShelf = value => itemLocation(value).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 
+function locationOptions(selected, fallbackLabel) {
+  const filter = $('#locationFilter');
+  const locations = new Map();
+  for (const {location} of items) {
+    const key = normalizeShelf(location);
+    if (key && !locations.has(key)) locations.set(key, itemLocation(location));
+  }
+  // Keep a selected location visible if the last item there is removed or moved.
+  const previousLabel = filter.value === selected ? filter.selectedOptions[0]?.textContent : '';
+  if (selected && !locations.has(selected)) locations.set(selected, fallbackLabel || previousLabel || selected);
+  const entries = [...locations].sort((a, b) => a[1].localeCompare(b[1], 'zh-TW'));
+  const options = [new Option('全部地點', ''), ...entries.map(([key, label]) => new Option(label, key))];
+  filter.replaceChildren(...options);
+  filter.value = selected;
+}
+
+function resetShelfFilters() {
+  shelfView = null;
+  $('#locationFilter').value = '';
+  $('#onlyRefill').checked = false;
+}
+
 function openShelf(label, itemId) {
   const key = normalizeShelf(label);
   if (!key || shelfView?.key === key) return;
-  const previous = shelfView?.previous || {query: $('#search').value, category: $('#categoryFilter').value};
+  const previous = shelfView?.previous || {query: $('#search').value, category: $('#categoryFilter').value,
+    location: $('#locationFilter').value, locationLabel: $('#locationFilter').selectedOptions[0]?.textContent, refill: $('#onlyRefill').checked};
   shelfView = {key, label, itemId, previous};
   $('#search').value = '';
   $('#categoryFilter').value = '';
@@ -318,6 +343,8 @@ function closeShelf() {
   shelfView = null;
   $('#search').value = previous.query;
   $('#categoryFilter').value = previous.category;
+  locationOptions(previous.location, previous.locationLabel);
+  $('#onlyRefill').checked = previous.refill;
   render();
   const source = document.getElementById('item-' + itemId);
   ((source && !source.hidden && source.querySelector('.stock-location')) || $('#search'))
@@ -334,6 +361,9 @@ function render() {
   const filter = $('#categoryFilter');
   categoryOptions(filter, filter.value);
   const selectedCategory = filter.value;
+  const selectedLocation = shelfView?.key || $('#locationFilter').value;
+  locationOptions(selectedLocation, shelfView?.label);
+  const onlyRefill = $('#onlyRefill').checked;
   const shelfBar = $('#shelfView');
   shelfBar.hidden = !shelfView;
   if (shelfView) $('#shelfName').textContent = '同一地點：' + shelfView.label;
@@ -341,7 +371,8 @@ function render() {
   for (const {item, stock} of sortedInventory()) {
     const category = itemCategory(item.category);
     const location = itemLocation(item.location);
-    const matches = (!shelfView || normalizeShelf(location) === shelfView.key) && (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
+    const matches = (!selectedLocation || normalizeShelf(location) === selectedLocation) &&
+      (!onlyRefill || needsRefill(item, stock)) && (!selectedCategory || selectedCategory === (category ? 'category:' + category : 'uncategorized')) &&
       ([item.title, item.code, location].some(value => searchText(value).includes(query)));
     const card = node('article');
     card.id = 'item-' + item.id;
@@ -365,6 +396,7 @@ function render() {
     thumb.style.setProperty('--item-tone',palette[tones.indexOf(toneFor(category))]);
     const description = node('span');
     description.append(node('strong', item.title), node('small', category || '未分類'));
+    if (needsRefill(item, stock)) description.append(node('small','要補貨'));
     if (!item.stockOnly && replacementDueAt(item.replacement) <= Date.now()) description.append(node('small','待更換'));
     const count = node('span', '庫存 ' + stock);
     count.className = 'stock-count';
@@ -434,7 +466,13 @@ function render() {
     list.append(card);
   }
   if (shelfView) $('#shelfCount').textContent = '目前顯示 ' + visibleCount + ' 項備品';
-  if (!visibleCount) list.append(node('p', query || selectedCategory ? '找不到符合的備品。' : shelfView ? '這個地點目前沒有備品。' : '還沒有備品。掃條碼或新增第一項。'));
+  if (!visibleCount) {
+    const empty = node('p', query || selectedCategory ? '找不到符合的備品。' : onlyRefill
+      ? (selectedLocation ? '這個地點目前沒有需要補貨的備品。' : '目前沒有需要補貨的備品。')
+      : selectedLocation ? '這個地點目前沒有備品。' : '還沒有備品。掃條碼或新增第一項。');
+    empty.setAttribute('role', 'status');
+    list.append(empty);
+  }
 }
 
 function restockDialog(id, item, shopping = false) {
@@ -727,7 +765,7 @@ function lookup(code) {
   $('#camera').close();
   const item = items.find(entry => barcodeKey(entry.code) === barcodeKey(code));
   if (item) {
-    shelfView = null;
+    resetShelfFilters();
     $('#categoryFilter').value = '';
     $('#search').value = item.code;
     render();
@@ -846,6 +884,8 @@ inventorySort.onchange = () => {
 $('#form').elements.category.onchange = () => { showCustomCategory(); refreshIconPreview(); };
 $('#closeShelf').onclick = closeShelf;
 $('#categoryFilter').onchange = render;
+$('#locationFilter').onchange = () => { shelfView = null; render(); };
+$('#onlyRefill').onchange = render;
 $('#search').oninput = render;
 $('#export').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify({version: 2, items: items.map(({nextPushAt, ...item}) => item)})], {type: 'application/json'}));
@@ -1377,7 +1417,7 @@ if (demo) {
     unwatch?.();
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     uid = user?.uid;
-    shelfView = null;
+    resetShelfFilters();
     ++pushCheckId;
     synced = false;
     $('#authForm').reset();
