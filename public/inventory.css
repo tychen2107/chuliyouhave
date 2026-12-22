@@ -119,3 +119,17 @@ dialog,#editor,.photo-entry{background:#fffdf8}
 #refillShare{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0}
 #refillShare button{min-height:44px;padding:5px 9px}
 #manualCopyText{width:100%;min-height:115px;box-sizing:border-box}
+
+#account #backupPanel{margin:7px 0 4px;padding:7px 0 0;border-top:1px solid #e7eadf;border-bottom:0}
+#stockUndo{position:fixed;z-index:5;bottom:calc(70px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:min(calc(100% - 24px),410px);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px 6px 13px;border-radius:16px;background:#eaf2e6;color:#354b33;border:1px solid #c4d6be;box-shadow:0 5px 16px #2934242b;font-size:.88rem}
+#stockUndo[hidden]{display:none}
+#stockUndo span{overflow-wrap:anywhere}
+#stockUndo button{flex:none;min-height:44px}
+#bulkItems{max-height:35vh;overflow:auto;margin:6px 0}
+#bulkItems label{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid #e1e9dc;margin:0}
+#bulkItems input{flex:none;width:17px;height:17px;margin:0;accent-color:#496849}
+#bulkItems span{min-width:0;overflow-wrap:anywhere}
+#bulkItems strong,#bulkItems small{display:block}
+.bulk-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.bulk-controls small{margin-right:auto}
+#bulkError:empty{display:none}

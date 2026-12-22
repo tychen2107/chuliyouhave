@@ -73,6 +73,17 @@ export function renameLocations(uid, ids, oldKey, nextName) {
   });
 }
 
+export function assignLocations(uid, changes, destination) {
+  return runTransaction(db, async tx => {
+    if (!changes.length || changes.length > 450 || !itemLocation(destination)) throw new Error('請選擇有效的地點與備品。');
+    const snapshots = await Promise.all(changes.map(change=>tx.get(itemPath(uid,change.id))));
+    if (!snapshots.every((snapshot,index)=>snapshot.exists() &&
+      itemLocation(snapshot.data().location) === changes[index].previous))
+      throw new Error('有備品已被移動或移除，沒有套用任何變更，請關閉後重新選擇。');
+    for (const snapshot of snapshots) tx.update(snapshot.ref,{location:destination});
+  });
+}
+
 const settings = doc(db, 'chuliyouPublicSettings', 'push');
 const devicePath = (uid, id) => doc(root(uid), 'devices', id);
 export async function pushKey() {

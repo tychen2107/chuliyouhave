@@ -190,12 +190,58 @@ function showStockMode() {
 }
 $('#form').elements.stockOnly.onchange = showStockMode;
 
-function deductStock(item) {
-  return update(item.id, record => {
+let inventoryAccountEpoch = 0;
+let stockUndo = null;
+let stockUndoTimer = 0;
+let stockUndoBusy = false;
+let stockDeductSerial = 0;
+let stockPublishedSerial = 0;
+
+function clearStockUndo(expected = stockUndo) {
+  if (expected !== stockUndo) return;
+  clearTimeout(stockUndoTimer);
+  stockUndo = null;
+  $('#stockUndo').hidden = true;
+}
+
+async function deductStock(item) {
+  const epoch = inventoryAccountEpoch, serial = ++stockDeductSerial;
+  let batchId;
+  const saved = await update(item.id, record => {
     const batch = record.batches.filter(entry => entry.quantity > 0)
       .sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'))[0];
-    if (batch) batch.quantity--;
+    batchId = batch?.id;
+    if (!batch) throw new Error('這項備品已經沒有庫存可扣。');
+    batch.quantity--;
   });
+  if (!saved || !batchId || epoch !== inventoryAccountEpoch || serial < stockPublishedSerial) return saved;
+  stockPublishedSerial = serial;
+  clearStockUndo();
+  const token = stockUndo = {id:item.id, batchId, epoch};
+  $('#stockUndoText').textContent = item.title + '：已扣 1 件';
+  $('#stockUndo').hidden = false;
+  stockUndoTimer = setTimeout(()=>clearStockUndo(token),10000);
+  return saved;
+}
+
+async function undoStockDeduction() {
+  const token = stockUndo;
+  if (!token || stockUndoBusy || token.epoch !== inventoryAccountEpoch) return;
+  stockUndoBusy = true;
+  $('#undoStockDeduction').disabled = true;
+  clearStockUndo(token);
+  try {
+    const saved = await update(token.id, record => {
+      const batch = record.batches.find(entry=>entry.id===token.batchId);
+      if (!batch) throw new Error('原本的批次已不存在，無法復原這次扣庫存。');
+      if (!Number.isSafeInteger(batch.quantity + 1)) throw new Error('原批次的數量已達上限。');
+      batch.quantity++;
+    });
+    if (saved && token.epoch === inventoryAccountEpoch) $('#status').textContent = '已復原扣庫存。';
+  } finally {
+    stockUndoBusy = false;
+    $('#undoStockDeduction').disabled = false;
+  }
 }
 
 function reminderLine(parent, label, date) {
@@ -425,6 +471,99 @@ async function saveLocation(event) {
     locationBusy = false;
     $('#saveLocation').disabled = $('#cancelLocationEdit').disabled = false;
     if ($('#locationManager').open) paintLocationManager();
+  }
+}
+
+const bulkPicked = new Set();
+let bulkBusy = false;
+
+function bulkRows() {
+  const filter = $('#bulkQuery').value.normalize('NFKC').trim().toLowerCase();
+  const onlyBlank = $('#bulkOnlyBlank').checked;
+  return items.filter(item => (!onlyBlank || !itemLocation(item.location)) &&
+    [item.title, item.spec || '', itemLocation(item.location)].some(value => value.normalize('NFKC').toLowerCase().includes(filter)))
+    .sort((a,b) => a.title.localeCompare(b.title,'zh-TW'));
+}
+
+function bulkSummary() {
+  $('#bulkCount').textContent = '已選 ' + bulkPicked.size + ' 項';
+  $('#applyBulkLocation').disabled = bulkBusy || !bulkPicked.size || !$('#bulkDestination').value;
+}
+
+function paintBulkItems() {
+  const list = $('#bulkItems');
+  list.replaceChildren();
+  for (const item of bulkRows()) {
+    const row = node('label');
+    const input = node('input');
+    input.type = 'checkbox';
+    input.checked = bulkPicked.has(item.id);
+    input.disabled = bulkBusy;
+    input.setAttribute('aria-label', item.title + (item.spec ? ' ' + item.spec : ''));
+    input.addEventListener('change', () => {
+      if (input.checked) bulkPicked.add(item.id);
+      else bulkPicked.delete(item.id);
+      bulkSummary();
+    });
+    const info = node('span');
+    info.append(node('strong', item.title), node('small', [item.spec, itemLocation(item.location) || '未設定地點'].filter(Boolean).join(' · ')));
+    row.append(input,info);
+    list.append(row);
+  }
+  if (!list.children.length) list.append(node('p','沒有符合的備品。'));
+  bulkSummary();
+}
+
+function openBulkLocation() {
+  bulkPicked.clear();
+  $('#bulkLocationForm').reset();
+  $('#bulkError').textContent = '';
+  const options = selectLocations();
+  $('#bulkDestination').replaceChildren(new Option('請選擇地點',''),
+    ...[...options].map(([key,label]) => new Option(label,key)));
+  if (!options.size) { $('#locationManageStatus').textContent = '請先新增一個地點。'; return; }
+  paintBulkItems();
+  $('#bulkLocation').showModal();
+}
+
+async function applyBulkLocation(event) {
+  event.preventDefault();
+  if (bulkBusy) return;
+  const label = selectLocations().get($('#bulkDestination').value);
+  const status = $('#bulkError');
+  const account = uid, epoch = inventoryAccountEpoch;
+  const current = items.filter(item => bulkPicked.has(item.id));
+  if (!label || !current.length || current.length !== bulkPicked.size) {
+    status.textContent = '品項或地點已變更，請關閉後重新選擇。';
+    return;
+  }
+  const affected = current.filter(item => itemLocation(item.location) !== label);
+  if (!affected.length) { status.textContent = '選取的備品已經在這個地點。'; return; }
+  const moving = affected.filter(item => itemLocation(item.location)).length;
+  if (affected.length > 450) { status.textContent = '一次最多可設定 450 項，請減少勾選數量。'; return; }
+  if (moving && !confirm('其中 ' + moving + ' 項已有地點。要將這次選取的備品改到「' + label + '」嗎？')) return;
+  const controls = [...$('#bulkLocationForm').querySelectorAll('input,select,button')];
+  controls.forEach(el=>el.disabled=true);
+  bulkBusy = true;
+  try {
+    if (account) {
+      if (!synced) throw new Error('請先連線並完成雲端同步。');
+      await cloud.assignLocations(account, affected.map(item=>({id:item.id, previous:itemLocation(item.location)})), label);
+    } else {
+      const changed = new Set(affected.map(item=>item.id));
+      if (!save(items.map(item=>changed.has(item.id) ? {...item, location:label} : item))) throw new Error('無法儲存地點。');
+    }
+    if (epoch !== inventoryAccountEpoch) return;
+    $('#bulkLocation').close();
+    $('#locationManageStatus').textContent = '已將 ' + affected.length + ' 項備品設為「' + label + '」。';
+    paintLocationManager();
+    render();
+  } catch (err) {
+    if (epoch === inventoryAccountEpoch) status.textContent = err.code ? cloudMessage(err) : err.message;
+  } finally {
+    bulkBusy = false;
+    controls.forEach(el=>el.disabled=false);
+    bulkSummary();
   }
 }
 
@@ -1061,6 +1200,13 @@ $('#locationFilter').onchange = () => { shelfView = null; render(); };
 $('#onlyRefill').onchange = render;
 $('#search').oninput = render;
 $('#manageLocations').onclick = openLocationManager;
+$('#openBulkLocation').onclick = openBulkLocation;
+$('#bulkQuery').oninput = paintBulkItems;
+$('#bulkOnlyBlank').onchange = paintBulkItems;
+$('#bulkDestination').onchange = bulkSummary;
+$('#bulkLocationForm').onsubmit = applyBulkLocation;
+$('#bulkLocation').addEventListener('cancel', event=>{ if (bulkBusy) event.preventDefault(); });
+$('#undoStockDeduction').onclick = undoStockDeduction;
 $('#manageLocationForm').onsubmit = saveLocation;
 $('#cancelLocationEdit').onclick = resetLocationForm;
 $('#shareRefill').onclick = shareRefill;
@@ -1594,6 +1740,8 @@ if (demo) {
   cloud.watchAuth(user => {
     unwatch?.();
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+    ++inventoryAccountEpoch;
+    clearStockUndo();
     uid = user?.uid;
     resetShelfFilters();
     ++pushCheckId;
