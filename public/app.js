@@ -1788,3 +1788,128 @@ if (demo) {
     });
   });
 }).catch(() => { authStatus.textContent = '帳號服務載入失敗。仍可使用本機庫存，請連線後重新整理。'; });
+
+// v33: Android/browser Back closes the innermost in-app view before leaving.
+// History stores only a navigation marker, never inventory, account or form data.
+(() => {
+  const marker = '__chuliyouBackV33';
+  let layers = [], epoch = inventoryAccountEpoch, removingMarker = false;
+  const initialForms = new WeakMap();
+  const dialogKey = new WeakMap();
+  let dialogSerial = 0;
+
+  function formSignature(dialog) {
+    const fields = [...dialog.querySelectorAll('input,select,textarea')].map(el => {
+      if (el.type === 'file') return [...el.files].map(f => [f.name, f.size, f.lastModified]);
+      if (el.type === 'checkbox' || el.type === 'radio') return [el.value, el.checked];
+      return el.value;
+    });
+    return JSON.stringify([fields, dialog.id === 'editor' ? croppedCover : '']);
+  }
+
+  function visibleLayers() {
+    const result = [];
+    if (shelfView) result.push({key:'shelf', kind:'shelf'});
+    if (reminderTab) result.push({key:'reminders', kind:'reminders'});
+    for (const el of document.querySelectorAll('details[open]')) {
+      if (el.closest('[hidden]') || (el.closest('details:not([open])'))) continue;
+      const key = el.id || el.closest('.stock-card')?.id;
+      if (key) result.push({key:'details:' + key, kind:'details', el});
+    }
+    for (const el of document.querySelectorAll('dialog[open]')) {
+      if (!dialogKey.has(el)) dialogKey.set(el, 'dialog:' + ++dialogSerial);
+      result.push({key:dialogKey.get(el), kind:'dialog', el});
+      if (!initialForms.has(el)) initialForms.set(el, formSignature(el));
+    }
+    return result;
+  }
+
+  function collect() {
+    if (epoch !== inventoryAccountEpoch) {
+      layers = [];
+      epoch = inventoryAccountEpoch;
+    }
+    const next = visibleLayers();
+    const byKey = new Map(next.map(layer => [layer.key, layer]));
+    // Retain the chronological order of views despite inventory re-rendering.
+    const ordered = layers.filter(layer => byKey.has(layer.key)).map(layer => byKey.get(layer.key));
+    const known = new Set(ordered.map(layer => layer.key));
+    layers = ordered.concat(next.filter(layer => !known.has(layer.key)));
+    return layers;
+  }
+
+  function arm() {
+    if (removingMarker) return;
+    const hasLayer = collect().length > 0;
+    const marked = history.state?.[marker] === true;
+    if (hasLayer && !marked) {
+      try { history.pushState({...history.state, [marker]:true}, '', location.href); } catch {}
+    } else if (!hasLayer && marked) {
+      removingMarker = true;
+      history.back();
+    }
+  }
+
+  function closeLayer() {
+    const active = collect();
+    // Native modal dialogs are always above the inventory and accordions.
+    const layer = [...active].reverse().find(l => l.kind === 'dialog') || active.at(-1);
+    if (!layer) return false;
+    if (layer.kind === 'dialog') {
+      const el = layer.el;
+      if ((el.id === 'bulkLocation' && bulkBusy) ||
+          (el.id === 'locationManager' && locationBusy) ||
+          (el.id !== 'bulkLocation' && el.querySelector('button.primary:disabled:not([type="button"])'))) return true;
+      if (el.id === 'locationManager') {
+        if (locationEdit) {
+          const current = selectLocations().get(locationEdit) || '';
+          if ($('#locationName').value !== current && !confirm('放棄尚未儲存的地點修改？')) return true;
+          resetLocationForm();
+          return true;
+        }
+        if ($('#locationName').value.trim() && !confirm('放棄尚未新增的地點？')) return true;
+      } else if (!['camera','cropCover','manualCopy'].includes(el.id) &&
+        initialForms.get(el) !== formSignature(el) &&
+        !confirm('尚有未儲存的內容，確定要返回？')) return true;
+      // Existing close events handle camera tracks, crop resources and refresh.
+      el.close();
+    } else if (layer.kind === 'shelf') {
+      closeShelf();
+    } else if (layer.kind === 'reminders') {
+      reminderTab = '';
+      renderReminders();
+    } else {
+      layer.el.open = false;
+      layer.el.querySelector('summary')?.focus({preventScroll:true});
+    }
+    return true;
+  }
+
+  document.addEventListener('close', event => {
+    if (event.target.tagName === 'DIALOG' && !event.target.open) {
+      initialForms.delete(event.target);
+      dialogKey.delete(event.target);
+    }
+    arm();
+  }, true);
+  document.addEventListener('cancel', event => {
+    if (event.target.tagName !== 'DIALOG') return;
+    event.preventDefault();
+    closeLayer();
+    arm();
+  }, true);
+  window.addEventListener('popstate', () => {
+    if (removingMarker) {
+      removingMarker = false;
+      arm();
+      return;
+    }
+    if (collect().length) closeLayer();
+    arm();
+  });
+  new MutationObserver(arm).observe(document.body, {
+    subtree:true, childList:true, attributes:true, attributeFilter:['open','hidden']
+  });
+  window.addEventListener('pageshow', arm);
+  arm();
+})();
