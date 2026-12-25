@@ -1792,8 +1792,8 @@ if (demo) {
 // v33: Android/browser Back closes the innermost in-app view before leaving.
 // History stores only a navigation marker, never inventory, account or form data.
 (() => {
-  const marker = '__chuliyouBackV33';
-  let layers = [], epoch = inventoryAccountEpoch, removingMarker = false;
+  const marker = '__chuliyouBackV34',token=Math.random().toString(36).slice(2);
+  let layers = [], epoch = inventoryAccountEpoch, removingMarker = false, handling=false, activeDepth=0;
   const initialForms = new WeakMap();
   const dialogKey = new WeakMap();
   let dialogSerial = 0;
@@ -1838,18 +1838,15 @@ if (demo) {
     return layers;
   }
 
-  function arm() {
-    if (removingMarker) return;
-    const hasLayer = collect().length > 0;
-    const marked = history.state?.[marker] === true;
-    if (hasLayer && !marked) {
-      try { history.pushState({...history.state, [marker]:true}, '', location.href); } catch {}
-    } else if (!hasLayer && marked) {
-      removingMarker = true;
-      history.back();
-    }
-  }
-
+function depth(){return collect().length+(locationEdit&&document.querySelectorAll("dialog[open]").length?1:0);}
+function historyDepth(){const s=history.state;return s?.[marker]===token&&Number.isSafeInteger(s.backDepth)?s.backDepth:0;}
+function goDepth(delta){if(delta){removingMarker=true;history.go(delta);}}
+function arm(){
+ if(removingMarker||handling)return;
+ const want=depth(),current=historyDepth();activeDepth=current;
+ if(want<current){goDepth(want-current);return;}
+ for(let level=current+1;level<=want;level++){history.pushState({...history.state,[marker]:token,backDepth:level},'',location.href);activeDepth=level;}
+}
   function closeLayer() {
     const active = collect();
     // Native modal dialogs are always above the inventory and accordions.
@@ -1898,15 +1895,14 @@ if (demo) {
     closeLayer();
     arm();
   }, true);
-  window.addEventListener('popstate', () => {
-    if (removingMarker) {
-      removingMarker = false;
-      arm();
-      return;
-    }
-    if (collect().length) closeLayer();
-    arm();
-  });
+window.addEventListener('popstate',()=>{
+ const landed=historyDepth(),prior=activeDepth;activeDepth=landed;
+ if(removingMarker){removingMarker=false;arm();return;}
+ if(landed>=prior){arm();return;}
+ handling=true;try{if(collect().length)closeLayer();}finally{handling=false;}
+ const want=depth();if(want>landed&&want<=prior){goDepth(want-landed);return;}
+ arm();
+ });
   new MutationObserver(arm).observe(document.body, {
     subtree:true, childList:true, attributes:true, attributeFilter:['open','hidden']
   });
